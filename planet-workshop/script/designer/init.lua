@@ -9,6 +9,7 @@ local state = require("__planet-workshop__.script.designer.state")
 local preview = require("__planet-workshop__.script.designer.preview")
 local gui = require("__planet-workshop__.script.designer.gui")
 local W = require("__planet-workshop__.script.designer.widgets")
+local fluids = require("__planet-workshop__.script.designer.fluids")
 local production = require("__planet-workshop__.script.designer.production")
 local checks = require("__planet-workshop__.script.designer.checks")
 local testplay = require("__planet-workshop__.script.designer.testplay")
@@ -66,7 +67,14 @@ function M.set(player, path, value, rebuild)
   local design, ps = state.current(player)
   ps.confirm_delete = nil
   if path == "space.orientation" then value = (value / 360) % 1 end
+  local before = state.get(design, path)
   state.set(design, path, value)
+  -- an ingredient or result now something else: its temperatures were for the old thing (picking the same thing
+  -- again keeps them)
+  local row = before ~= value and path:match("^(.+%.%d+)%.name$")
+  local entry = row and (path:find("%.ingredients%.%d+%.name$") or path:find("%.results%.%d+%.name$")) and
+    state.get(design, row)
+  if type(entry) == "table" then entry.temperature, entry.min_temperature, entry.max_temperature = nil, nil, nil end
   if path == "start.radius" and design.start then startarea.trim(design.start) end -- (changes outside it go)
   if state.affects_map(path) then preview.schedule(player.index, rebuild and 1 or 30) end
   if rebuild then gui.build(player) else gui.update_status(player) end
@@ -540,6 +548,8 @@ function M.on_gui_text_changed(event)
   elseif tags.pw == "num" then
     local n = tonumber(el.text)
     if n then M.set(player, tags.path, n * (tags.scale or 1), false) end
+  elseif tags.pw == "temp" then -- a temperature: empty (or just "-") = none
+    M.set(player, tags.path, fluids.typed(el.text), false)
   elseif tags.pw == "brush-amount" then
     state.player(player.index).brush_amount = tonumber(el.text) or 1000
   end

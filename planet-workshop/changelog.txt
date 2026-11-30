@@ -1,4 +1,16 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.0.4
+Date: 2026-11-30
+  Features:
+    - Fluid temperatures in recipes (suggested by Chronolegends): a fluid result can come out at a temperature you
+      choose, like 165°C steam for steam engines or 500°C steam for turbines, and a fluid ingredient can ask for a
+      temperature range, like steam of at least 500°C. The boxes appear for fluids that can be more than one
+      temperature (steam, water, fusion plasma, and modded fluids). Temperatures are kept in planet codes.
+    - New designer checks: a result hotter or colder than its fluid can be, an ingredient range its fluid never
+      reaches, the same fluid used twice with different temperatures, and steam made at 15°C (which gives no power).
+    - Temperatures follow the ranges other mods give fluids (Krastorio 2's steam goes up to 975°C, Space
+      Exploration's to 5000°C). A temperature a fluid can't have is moved into its range, with a message at start.
+---------------------------------------------------------------------------------------------------
 Version: 1.0.3
 Date: 2026-11-25
   Bugfixes:

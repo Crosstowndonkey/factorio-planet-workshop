@@ -158,18 +158,30 @@ function Builder:resolve_tech(ref, where)
   return nil
 end
 
---- Ingredients or results (the same thing listed twice is merged: Factorio refuses repeats).
-function Builder:ingredients(list, where, allow_fluids)
+--- Ingredients or results (the same thing listed twice is merged: Factorio refuses repeats). `results`: true for
+--- a result list - a fluid result keeps the temperature asked for, and the same fluid at two temperatures stays two
+--- results. (Temperatures are fitted to each fluid's range in data-final-fixes, once every mod has changed the
+--- ranges it wants to: some, like Krastorio 2, raise steam's in their data-updates, after this runs.)
+--- A fluid ingredient keeps its temperature range.
+function Builder:ingredients(list, where, allow_fluids, results)
   local out, seen = {}, {}
   for _, entry in ipairs(list) do
     local r = self:resolve_item(entry.name, where)
     if r and (allow_fluids or r.type == "item") then
       local key = r.type .. "/" .. r.name
+      local made = {type = r.type, name = r.name, amount = entry.amount}
+      if r.type == "fluid" and results then
+        made.temperature = entry.temperature
+        -- (no temperature = the fluid's own: the same result as one asked at that temperature)
+        key = key .. "/" .. (entry.temperature or data.raw.fluid[r.name].default_temperature)
+      elseif r.type == "fluid" then
+        made.minimum_temperature, made.maximum_temperature = entry.min_temperature, entry.max_temperature
+      end
       if seen[key] then
         seen[key].amount = math.min(65535, seen[key].amount + entry.amount)
       else
-        seen[key] = {type = r.type, name = r.name, amount = entry.amount}
-        out[#out + 1] = seen[key]
+        seen[key] = made
+        out[#out + 1] = made
       end
     end
   end
@@ -360,7 +372,7 @@ end
 
 function Builder:build_recipes()
   for _, r in ipairs(self.p.recipes) do
-    local results = self:ingredients(r.results, "recipe result", true)
+    local results = self:ingredients(r.results, "recipe result", true, true)
     if #results == 0 then
       self:problem("no-results", r.name or r.key)
     else

@@ -42,12 +42,18 @@ default, and `tests/planets/brimstone.json` for a full example):
 | `resources` | what generates: `resource` (a resource or `@ore:<key>`), `frequency`, `size`, `richness`, `starting` (solids default to a patch near the landing spot) |
 | `science` | its science pack: `name`, `tint`, `base` (pack to look like), `ingredients`, `count`, `time`, `category`, `only_here`, `spoil_minutes` |
 | `discovery` | the discovery technology's `prerequisites`, `count`, `time`, `ingredients` |
-| `recipes` | `key`, `name`, `ingredients`, `results`, `category`, `time`, `only_here`, `enabled` |
+| `recipes` | `key`, `name`, `ingredients`, `results`, `category`, `time`, `only_here`, `enabled`; a fluid result may have a `temperature`, a fluid ingredient (here and in `science`) a `min_temperature` / `max_temperature` (degrees C) |
 | `technologies` | `key`, `name`, `icon`, `prerequisites`, `count`, `time`, `ingredients`, `infinite`, `effects` (`unlock-recipe`, `change-recipe-productivity`, bonus modifiers) |
 
 References to the planet's own things start with `@`: `@pack`, `@ore:<key>`, `@recipe:<key>`, `@tech:<key>`,
 `@discovery`. Anything else names a vanilla or modded prototype. "Only here" recipes use a hidden surface property
 `pw-<id>-here` that only that planet has.
+
+Temperatures only matter for fluids that can have more than one (steam 15-500, water 15-100, fusion plasma, and
+modded fluids with a `max_temperature`). A result temperature outside its fluid's range is moved to the nearest end
+of it (Factorio refuses to start otherwise) and reported; a missing one is the fluid's normal temperature. A missing
+ingredient limit means no limit. The range used is the one a fluid has after the other mods' changes (this is done in
+data-final-fixes); a mod whose own data-final-fixes runs later and narrows a range can still stop the game loading.
 
 ## The Planet Designer
 

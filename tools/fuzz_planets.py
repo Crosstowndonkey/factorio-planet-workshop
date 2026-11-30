@@ -47,8 +47,25 @@ def maybe(r, value, chance=0.15):
     return r.choice(JUNK) if r.random() < chance else value
 
 
-def amount_list(r, things, n):
-    return [maybe(r, [r.choice(things), r.randint(1, 50)], 0.1) for _ in range(r.randint(0, n))]
+FLUIDS = ["steam", "water", "fusion-plasma", "crude-oil", "lava"]
+TEMPS = [15, 165, 500, 501, 99, 101, -300, 0, 5000, 1e9, -1e9, 1e30, 2.5, None, "hot", [], {}]
+
+
+def amount_list(r, things, n, temps=None):
+    """Ingredients or results; with `temps` ("result" / "ingredient") some are fluids with (odd) temperatures."""
+    out = []
+    for _ in range(r.randint(0, n)):
+        if temps and r.random() < 0.3:
+            e = {"name": r.choice(FLUIDS + things), "amount": r.randint(1, 50)}
+            if temps == "result":
+                e["temperature"] = r.choice(TEMPS)
+            else:
+                if r.random() < 0.7: e["min_temperature"] = r.choice(TEMPS)
+                if r.random() < 0.7: e["max_temperature"] = r.choice(TEMPS)
+            out.append(maybe(r, e, 0.1))
+        else:
+            out.append(maybe(r, [r.choice(things), r.randint(1, 50)], 0.1))
+    return out
 
 
 def planet(r, i, broken):
@@ -108,15 +125,15 @@ def planet(r, i, broken):
                          "size": m(r.uniform(0, 8)), "richness": m(r.uniform(0, 8)),
                          "starting": m(r.choice([True, False, None]))}) for _ in range(r.randint(0, 26))],
         "science": m({"name": "Fuzz pack", "base": m(r.choice(PACKS + ["nope"])), "tint": [1, 0.2, 0.2],
-                      "ingredients": amount_list(r, things, 14), "count": m(r.randint(0, 200)),
+                      "ingredients": amount_list(r, things, 14, "ingredient"), "count": m(r.randint(0, 200)),
                       "time": m(r.uniform(0, 700)), "category": m(r.choice(CATEGORIES + ["nope"])),
                       "only_here": m(r.random() < 0.5), "spoil_minutes": m(r.uniform(0, 700))}) if r.random() < 0.7 else None,
         "discovery": m({"prerequisites": [m(r.choice(TECHS + ["@tech:" + k for k in tech_keys] + ["nope"]))
                                           for _ in range(r.randint(0, 3))],
                         "count": m(r.randint(0, 10 ** 7)), "time": m(r.uniform(0, 700)),
                         "ingredients": amount_list(r, PACKS + ["@pack", "iron-plate"], 5)}),
-        "recipes": [m({"key": m(k), "name": m(f"Recipe {k}"), "ingredients": amount_list(r, things, 14),
-                       "results": amount_list(r, things, 6), "time": m(r.uniform(0, 700)),
+        "recipes": [m({"key": m(k), "name": m(f"Recipe {k}"), "ingredients": amount_list(r, things, 14, "ingredient"),
+                       "results": amount_list(r, things, 6, "result"), "time": m(r.uniform(0, 700)),
                        "category": m(r.choice(CATEGORIES + ["nope"])), "only_here": m(r.random() < 0.5),
                        "enabled": m(r.random() < 0.3)}) for k in recipe_keys],
         "technologies": [m({"key": m(k), "name": m(f"Tech {k}"),

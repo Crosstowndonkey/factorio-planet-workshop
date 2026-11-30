@@ -7,6 +7,7 @@
 -- Runtime only (it looks at what exists in this game: items, recipes, buildings and their surface conditions).
 
 local preview = require("__planet-workshop__.script.designer.preview")
+local fluids = require("__planet-workshop__.script.designer.fluids")
 
 local M = {}
 
@@ -238,8 +239,37 @@ function M.run(design, ps)
       add("warning", section, L("fluid-needs-machine", name))
     end
   end
+  -- Temperatures a fluid can't have (most fluids, and the planet's own, only ever have one)
+  local function temps_ok(name, ingredients, results, section)
+    local seen = {}
+    for _, entry in ipairs(ingredients or {}) do
+      local fluid = fluids.info(entry.name, p.ores)
+      if fluid and ((entry.min_temperature and entry.min_temperature > fluid.high) or
+          (entry.max_temperature and entry.max_temperature < fluid.low)) then
+        local range = fluid.low == fluid.high and L("degrees-always", tostring(fluid.low)) or
+          L("degrees-range", tostring(fluid.low), tostring(fluid.high))
+        add("warning", section, L("temperature-never", name, fluid.name, range))
+      end
+      -- the same fluid twice: the game adds the amounts up and uses the first one's temperatures
+      local before = fluid and seen[entry.name]
+      if before and (before.min_temperature ~= entry.min_temperature or before.max_temperature ~= entry.max_temperature) then
+        add("note", section, L("temperature-twice", name, fluid.name))
+      end
+      if fluid then seen[entry.name] = seen[entry.name] or entry end
+    end
+    for _, entry in ipairs(results or {}) do
+      local fluid = fluids.info(entry.name, p.ores)
+      if fluid and entry.temperature and (entry.temperature < fluid.low or entry.temperature > fluid.high) then
+        local made = math.max(fluid.low, math.min(fluid.high, entry.temperature))
+        add("warning", section, L("temperature-outside", name, fluid.name, tostring(entry.temperature), tostring(made)))
+      elseif entry.name == "steam" and fluid and (entry.temperature or fluid.low) <= fluid.low then
+        add("note", section, L("cold-steam", name, tostring(fluid.low)))
+      end
+    end
+  end
   if p.science then
     local s = p.science
+    temps_ok(s.name, s.ingredients, nil, "science")
     for _, entry in ipairs(s.ingredients) do ref_ok(entry.name, "thing", s.name, "science") end
     if #s.ingredients == 0 then add("note", "science", L("free-recipe", s.name)) end
     fluid_ok(s.name, {s.ingredients}, s.category, "science")
@@ -251,6 +281,7 @@ function M.run(design, ps)
     if #r.results == 0 then add("warning", "recipes", L("makes-nothing", name)) end
     if #r.ingredients == 0 then add("note", "recipes", L("free-recipe", name)) end
     fluid_ok(name, {r.ingredients, r.results}, r.category, "recipes")
+    temps_ok(name, r.ingredients, r.results, "recipes")
   end
   local pack_used = false
   local function cost_ok(t, name)

@@ -103,6 +103,25 @@
       ],
       "category": "chemistry",
       "time": 2
+    },
+    {
+      "key": "hotbrine",
+      "name": "Hot brine",
+      "ingredients": [
+        [
+          "ice",
+          1
+        ]
+      ],
+      "results": [
+        {
+          "name": "@ore:cryo",
+          "amount": 10,
+          "temperature": 300
+        }
+      ],
+      "category": "chemistry",
+      "time": 1
     }
   ]
 }

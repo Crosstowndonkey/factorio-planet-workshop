@@ -216,15 +216,58 @@ function M.ref_picker(parent, path, value, kind, design, self_key)
   return flow
 end
 
---- A list of {name, amount} (ingredients, results, research costs) with add / remove.
-function M.amount_list(parent, caption, path, list, kind, design, add_caption)
+local fluids = require("__planet-workshop__.script.designer.fluids")
+
+local function degrees(n)
+  return string.format("%d", math.max(spec.TEMPERATURE.low, math.min(spec.TEMPERATURE.high, n)))
+end
+
+--- A box for a temperature (empty = none set).
+function M.temp_field(parent, path, value, tooltip)
+  local field = parent.add{type = "textfield", text = value and degrees(value) or "", numeric = true,
+    allow_decimal = false, allow_negative = true, tooltip = tooltip, tags = {pw = "temp", path = path}}
+  field.style.width = 60
+  return field
+end
+
+--- A list of {name, amount} (ingredients, results, research costs) with add / remove. `temps`: "result" adds a
+--- temperature box to fluid results, "ingredient" a temperature range to fluid ingredients (only for fluids that
+--- can be more than one temperature, like steam).
+function M.amount_list(parent, caption, path, list, kind, design, add_caption, temps)
   M.heading(parent, caption)
   for i, entry in ipairs(list or {}) do
     local flow = parent.add{type = "flow", direction = "horizontal"}
     flow.style.vertical_align = "center"
-    M.ref_picker(flow, path .. "." .. i .. ".name", entry.name, kind, design)
+    local p = path .. "." .. i
+    M.ref_picker(flow, p .. ".name", entry.name, kind, design)
     flow.add{type = "label", caption = "×"}
-    M.number_field(flow, path .. "." .. i .. ".amount", entry.amount or 1, false, 60)
+    M.number_field(flow, p .. ".amount", entry.amount or 1, false, 60)
+    -- temperature boxes: for fluids that can be more than one temperature, and wherever one is already set (an
+    -- imported code may have one the fluid can't have here: the box lets the player empty it)
+    local fluid = temps and fluids.info(entry.name, design and design.ores)
+    local set = entry.temperature or entry.min_temperature or entry.max_temperature
+    if fluid and (fluid.high > fluid.low or set) then
+      local range
+      if fluid.high > fluid.low then
+        range = {"planet-workshop-designer.temperature-range", fluid.name, degrees(fluid.low), degrees(fluid.high)}
+      else
+        range = {"planet-workshop-designer.temperature-fixed", fluid.name, degrees(fluid.low)}
+      end
+      if temps == "result" then
+        local tip = {"", {"planet-workshop-designer.temperature-tooltip", degrees(fluid.low)}, "\n", range}
+        if entry.name == "steam" then tip = {"", tip, "\n", {"planet-workshop-designer.steam-hint"}} end
+        flow.add{type = "label", caption = L("temperature-at"), tooltip = tip}
+        M.temp_field(flow, p .. ".temperature", entry.temperature, tip)
+        flow.add{type = "label", caption = L("degrees"), tooltip = tip}
+      else
+        local tip = {"", {"planet-workshop-designer.temperature-range-tooltip"}, "\n", range}
+        flow.add{type = "label", caption = L("temperature-from"), tooltip = tip}
+        M.temp_field(flow, p .. ".min_temperature", entry.min_temperature, tip)
+        flow.add{type = "label", caption = L("temperature-to"), tooltip = tip}
+        M.temp_field(flow, p .. ".max_temperature", entry.max_temperature, tip)
+        flow.add{type = "label", caption = L("degrees"), tooltip = tip}
+      end
+    end
     M.remove_button(flow, path, i)
   end
   parent.add{type = "button", caption = add_caption or L("add"), tags = {pw = "add", path = path,

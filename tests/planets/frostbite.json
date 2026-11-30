@@ -103,6 +103,34 @@
     },
     {
       "key": "BAD KEY"
+    },
+    {
+      "key": "toohot",
+      "ingredients": [
+        {
+          "name": "steam",
+          "amount": 10,
+          "min_temperature": 600,
+          "max_temperature": 100
+        }
+      ],
+      "results": [
+        {
+          "name": "steam",
+          "amount": 10,
+          "temperature": 9000
+        },
+        {
+          "name": "crude-oil",
+          "amount": 10,
+          "temperature": 300
+        },
+        {
+          "name": "iron-plate",
+          "amount": 1
+        }
+      ],
+      "category": "chemistry"
     }
   ],
   "technologies": [

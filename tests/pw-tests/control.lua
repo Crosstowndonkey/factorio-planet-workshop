@@ -155,6 +155,59 @@ local function test_prototypes()
   check("missing route start reported", find_problem("missing", "Frostbite", "no-such-planet"))
   check("non-pack research cost reported", find_problem("not-a-pack", "Frostbite", "iron-plate"))
   check("recipe that makes nothing reported", find_problem("no-results", "Frostbite"))
+
+  -- fluid temperatures
+  local function fluids(list)
+    local out = {}
+    for _, e in ipairs(list) do if e.type == "fluid" then out[#out + 1] = e end end
+    return out
+  end
+  local boil = prototypes.recipe[B .. "-recipe-boil"]
+  local hot = boil and fluids(boil.products) or {}
+  check("steam results keep their temperatures (500 and 165, not merged)", #hot == 2 and hot[1].name == "steam" and
+    hot[1].temperature == 500 and hot[2].temperature == 165 and hot[1].amount == 10 and hot[2].amount == 5,
+    boil and serpent.line(boil.products))
+  local water = boil and boil.ingredients[1]
+  check("a fluid ingredient keeps its temperature range", water and water.minimum_temperature == 15 and
+    water.maximum_temperature == 60, water and serpent.line(water))
+  local acid = prototypes.recipe[B .. "-recipe-acid"]
+  local plain = acid and fluids(acid.products)[1]
+  check("a fluid result without a temperature has the fluid's own", plain and (plain.temperature == nil or
+    plain.temperature == prototypes.fluid["sulfuric-acid"].default_temperature), plain and serpent.line(plain))
+  local plain_in = acid and fluids(acid.ingredients)[1]
+  check("...and a fluid ingredient without a range takes any temperature", plain_in and
+    (plain_in.minimum_temperature or -math.huge) <= -1e30 and (plain_in.maximum_temperature or math.huge) >= 1e30,
+    plain_in and serpent.line(plain_in))
+  local toohot = prototypes.recipe[F .. "-recipe-toohot"]
+  check("a too-hot result loads (Factorio would refuse it), clamped to the fluid's max", toohot ~= nil and
+    fluids(toohot.products)[1].temperature == prototypes.fluid.steam.max_temperature,
+    toohot and serpent.line(toohot.products))
+  -- (temperature problems name the fluid as players see it: a localised name, so look inside it)
+  local function temp_problem(planet, needle)
+    for _, p in ipairs(report().problems) do
+      if p[1] == "planet-workshop-problem.temperature-clamped" and p[2] == planet and serpent.line(p[3]):find(needle, 1, true) then
+        return true
+      end
+    end
+    return false
+  end
+  check("...and is reported", temp_problem("Frostbite", "fluid-name.steam"))
+  local oil = toohot and fluids(toohot.products)[2]
+  check("a temperature on a fluid that only has one is reported and dropped", oil and oil.name == "crude-oil" and
+    (oil.temperature == nil or oil.temperature == prototypes.fluid["crude-oil"].default_temperature) and
+    temp_problem("Frostbite", "fluid-name.crude-oil"), oil and serpent.line(oil))
+  local warm = prototypes.recipe[B .. "-recipe-warm"]
+  local warm_fluids = warm and fluids(warm.products) or {}
+  check("a fluid range raised by a mod loaded later counts (water at 150, not cut to vanilla's 100)",
+    prototypes.fluid.water.max_temperature == 200 and warm_fluids[1] and warm_fluids[1].name == "water" and
+    warm_fluids[1].temperature == 150, warm and serpent.line(warm.products))
+  check("steam with no temperature and steam at its own 15 degrees are one result", #warm_fluids == 2 and
+    warm_fluids[2].name == "steam" and warm_fluids[2].amount == 15, warm and serpent.line(warm.products))
+  check("a temperature on the planet's own fluid is reported by its own name",
+    temp_problem("Glacier", "Cryo brine"), serpent.line(report().problems))
+  local backwards = toohot and toohot.ingredients[1]
+  check("a range written the wrong way round is turned around", backwards and backwards.minimum_temperature == 100 and
+    backwards.maximum_temperature == 600, backwards and serpent.line(backwards))
   check("broken entries reported", find_problem("bad-entry"))
   check("the recipe that makes nothing is left out", prototypes.recipe[F .. "-recipe-nothing"] == nil)
   local froute = prototypes.space_connection[F .. "-route"]
@@ -224,7 +277,21 @@ local function test_world()
     return a
   end
   local here, nauvis = machine(s), machine(n)
+  -- a chemical plant making the hot steam recipe: the steam really comes out at 500 and 165 degrees
+  local cpos = s.find_non_colliding_position("chemical-plant", {20, 0}, 80, 4)
+  local chem = s.create_entity{name = "chemical-plant", position = cpos, force = f, recipe = B .. "-recipe-boil"}
+  s.create_entity{name = "electric-energy-interface", position = {cpos.x + 3, cpos.y}, force = f}.power_production = 1e9 / 60
+  s.create_entity{name = "substation", position = {cpos.x, cpos.y + 3}, force = f}
+  chem.insert_fluid{name = "water", amount = 100, temperature = 15}
   return 900, function()
+    local temps = {}
+    for i = 1, chem.fluids_count do
+      local fl = chem.get_fluid(i)
+      if fl and fl.name == "steam" then temps[#temps + 1] = math.floor(fl.temperature + 0.5) end
+    end
+    table.sort(temps)
+    check("a real chemical plant makes the steam at 165 and 500 degrees", #temps == 2 and temps[1] == 165 and
+      temps[2] == 500, serpent.line(temps) .. " status " .. tostring(chem.status))
     check("the pack is made on Brimstone", here.products_finished > 0, here.products_finished)
     check("the pack is not made on Nauvis", nauvis.products_finished == 0,
       nauvis.products_finished .. " made, status " .. tostring(nauvis.status))
@@ -434,6 +501,13 @@ end
 -- designer ----------------------------------------------------------------------------------------------------
 
 local function R(name, ...) return remote.call("planet-workshop", name, ...) end
+local function state_get(t, path)
+  for key in path:gmatch("[^%.]+") do
+    if type(t) ~= "table" then return nil end
+    t = t[tonumber(key) or key]
+  end
+  return t
+end
 local spec = require("__planet-workshop__.lib.spec")
 
 local function index_of_value(list, value)
@@ -622,6 +696,72 @@ local function test_designer()
     local count = find(root(player), function(t) return t.pw == "num" and t.path == "recipes.1.results.1.amount" end)
     count.text = "3"
     R("designer_event", "on_gui_text_changed", {element = count, player_index = player.index})
+    -- fluid temperatures: a second result of 500 degree steam, a water ingredient taken at 20-90 degrees, and a
+    -- third result that was steam (with a temperature) and became an item
+    local function click_add(path)
+      local add = find(root(player), function(t) return t.pw == "add" and t.path == path end)
+      R("designer_event", "on_gui_click", {element = add, player_index = player.index})
+    end
+    local function pick(path, signal)
+      local button = find(root(player), function(t) return t.pw == "ref-elem" and t.path == path end)
+      button.elem_value = signal
+      R("designer_event", "on_gui_elem_changed", {element = button, player_index = player.index})
+    end
+    local function temp(path, text)
+      local field = find(root(player), function(t) return t.pw == "temp" and t.path == path end)
+      if not field then return false end
+      field.text = text
+      R("designer_event", "on_gui_text_changed", {element = field, player_index = player.index})
+      return true
+    end
+    check("an item result has no temperature box", not find(root(player), function(t) return t.pw == "temp" end))
+    click_add("recipes.1.results")
+    pick("recipes.1.results.2.name", {type = "fluid", name = "steam"})
+    check("a steam result gets a temperature box", temp("recipes.1.results.2.temperature", "500"))
+    check("...but no range boxes (those are for ingredients)",
+      not find(root(player), function(t) return t.pw == "temp" and t.path:find("results.2.min") end))
+    click_add("recipes.1.ingredients")
+    pick("recipes.1.ingredients.2.name", {type = "fluid", name = "water"})
+    check("a water ingredient gets range boxes", temp("recipes.1.ingredients.2.min_temperature", "20") and
+      temp("recipes.1.ingredients.2.max_temperature", "35"))
+    temp("recipes.1.ingredients.2.max_temperature", "")
+    check("an emptied box means no limit", R("designer_designs")[#R("designer_designs")].recipes[1].ingredients[2].max_temperature == nil)
+    temp("recipes.1.ingredients.2.max_temperature", "90")
+    check("the planet's own fluid (one temperature) has no boxes",
+      not find(root(player), function(t) return t.pw == "temp" and t.path:find("ingredients.1.") end))
+    click_add("recipes.1.results")
+    pick("recipes.1.results.3.name", {type = "fluid", name = "steam"})
+    temp("recipes.1.results.3.temperature", "300")
+    pick("recipes.1.results.3.name", {type = "item", name = "iron-gear-wheel"})
+    check("a result changed from steam to an item loses its temperature (and its box)",
+      R("designer_designs")[#R("designer_designs")].recipes[1].results[3].temperature == nil and
+      not find(root(player), function(t) return t.pw == "temp" and t.path:find("results.3") end))
+    local function stored(path)
+      return state_get(R("designer_designs")[#R("designer_designs")], path)
+    end
+    pick("recipes.1.results.2.name", {type = "fluid", name = "steam"}) -- the same fluid again
+    check("picking the same fluid again keeps its temperature", stored("recipes.1.results.2.temperature") == 500,
+      stored("recipes.1.results.2.temperature"))
+    temp("recipes.1.results.2.temperature", "99999999999999999999")
+    check("a huge number is kept within what a code can hold", stored("recipes.1.results.2.temperature") == 100000000,
+      stored("recipes.1.results.2.temperature"))
+    R("designer_tab", player.index, "recipes") -- (the window redraws: the box shows what is stored)
+    local huge = find(root(player), function(t) return t.pw == "temp" and t.path == "recipes.1.results.2.temperature" end)
+    check("...and the box shows it after a redraw", huge and huge.text == "100000000", huge and huge.text)
+    temp("recipes.1.results.2.temperature", "-")
+    check("a lone minus sign means no temperature", stored("recipes.1.results.2.temperature") == nil)
+    temp("recipes.1.results.2.temperature", "500")
+    -- a code from a modded game: crude oil (one temperature here) made at 300 degrees: its box is there to empty
+    R("designer_set", player.index, "recipes.1.results.3", {name = "crude-oil", amount = 1, temperature = 300})
+    R("designer_tab", player.index, "recipes")
+    check("a temperature set on a one-temperature fluid gets a box (so it can be emptied)",
+      temp("recipes.1.results.3.temperature", ""))
+    check("...and emptying it clears it", stored("recipes.1.results.3.temperature") == nil)
+    R("designer_tab", player.index, "recipes")
+    check("...after which the box is gone",
+      not find(root(player), function(t) return t.pw == "temp" and t.path == "recipes.1.results.3.temperature" end))
+    R("designer_set", player.index, "recipes.1.results.3", {name = "iron-gear-wheel", amount = 1})
+    R("designer_tab", player.index, "recipes")
 
     R("designer_tab", player.index, "research")
     R("designer_do", player.index, "add-technology")
@@ -647,6 +787,10 @@ local function test_designer()
       p.science.spoil_minutes == 30, p.science and serpent.line(p.science.ingredients))
     check("recipe made from the own fluid, in a chemical plant, makes 3", p.recipes[1].ingredients[1].name == "@ore:fluid1" and
       p.recipes[1].category == "chemistry" and p.recipes[1].results[1].amount == 3, serpent.line(p.recipes[1]))
+    local r1 = p.recipes[1]
+    check("...plus 500 degree steam, from water at 20-90 degrees", r1.results[2] and r1.results[2].name == "steam" and
+      r1.results[2].temperature == 500 and r1.ingredients[2] and r1.ingredients[2].min_temperature == 20 and
+      r1.ingredients[2].max_temperature == 90, serpent.line(r1))
     local e = p.technologies[1] and p.technologies[1].effects or {}
     check("research unlocks the recipe and gives +15% mining productivity", e[1] and e[1].type == "unlock-recipe" and
       e[1].recipe == "@recipe:recipe1" and e[2] and e[2].type == "mining-drill-productivity-bonus" and
@@ -694,6 +838,7 @@ local function test_testplay()
   R("designer_set", P, "physics.pressure", 0)
   R("designer_set", P, "terrain.liquid", "lava")
   R("designer_do", P, "add-ore", {kind = "solid"})
+  R("designer_do", P, "add-ore", {kind = "fluid"}) -- (fluid1: for a temperature on the planet's own fluid)
   R("designer_set", P, "resources", {})
   R("designer_set", P, "recipes", {
     {key = "r1", name = "Nothing", ingredients = {{name = "iron-plate", amount = 1}}, results = {}, category = "crafting", time = 1},
@@ -701,6 +846,18 @@ local function test_testplay()
       category = "smelting", time = 1},
     {key = "r3", name = "Ghost", ingredients = {{name = "@ore:gone", amount = 1}}, results = {{name = "iron-plate", amount = 1}},
       category = "crafting", time = 1},
+    {key = "r4", name = "Sun steam", ingredients = {{name = "water", amount = 1}},
+      results = {{name = "steam", amount = 1, temperature = 9000}}, category = "chemistry", time = 1},
+    {key = "r5", name = "Picky", ingredients = {{name = "steam", amount = 1, min_temperature = 600}},
+      results = {{name = "iron-plate", amount = 1}}, category = "chemistry", time = 1},
+    {key = "r6", name = "Lukewarm", ingredients = {{name = "water", amount = 1}}, results = {{name = "steam", amount = 1}},
+      category = "chemistry", time = 1},
+    {key = "r7", name = "Two steams", ingredients = {{name = "steam", amount = 1, min_temperature = 165},
+      {name = "steam", amount = 1, min_temperature = 400}}, results = {{name = "iron-plate", amount = 1}}, category = "chemistry", time = 1},
+    {key = "r8", name = "Hot oil", ingredients = {{name = "crude-oil", amount = 1, min_temperature = 100}},
+      results = {{name = "iron-plate", amount = 1}}, category = "chemistry", time = 1},
+    {key = "r9", name = "Hot own fluid", ingredients = {{name = "iron-plate", amount = 1}},
+      results = {{name = "@ore:fluid1", amount = 1, temperature = 300}}, category = "chemistry", time = 1},
   })
   R("designer_set", P, "technologies", {
     {key = "a", name = "Chicken", prerequisites = {"@tech:b"}, count = 10, time = 10, ingredients = {{name = "automation-science-pack", amount = 1}}, effects = {}},
@@ -717,6 +874,20 @@ local function test_testplay()
   check("an own ore that never generates", has_check(list, "ore-not-generated", "warning"))
   check("no resources at all", has_check(list, "no-resources", "warning"))
   check("a recipe that makes nothing", has_check(list, "makes-nothing", "warning"))
+  check("a result hotter than its fluid can be", has_check(list, "temperature-outside", "warning"))
+  check("an ingredient range its fluid never reaches", has_check(list, "temperature-never", "warning"))
+  check("steam at its normal 15 degrees (no power)", has_check(list, "cold-steam", "note"))
+  check("the same fluid twice with different temperatures", has_check(list, "temperature-twice", "note"))
+  local always = false
+  for _, c in ipairs(list) do
+    if c.message[1] == "planet-workshop-check.temperature-never" and serpent.line(c.message):find("degrees-always", 1, true) then always = true end
+  end
+  check("a one-temperature fluid's range is said as 'always N degrees'", always)
+  local own = false
+  for _, c in ipairs(list) do
+    if c.message[1] == "planet-workshop-check.temperature-outside" and c.message[2] == "Hot own fluid" and c.message[3] == "New fluid" then own = true end
+  end
+  check("a temperature on the planet's own fluid is warned about, by its name", own)
   -- (vanilla furnaces have no pipes; a mod may add a smelting machine that has, and then there's nothing to warn about)
   local piped_smelter
   for _, e in pairs(prototypes.get_entity_filtered{{filter = "crafting-machine"}}) do
@@ -740,6 +911,7 @@ local function test_testplay()
   R("designer_do", P, "close", {window = "pw_designer_code"})
 
   -- fixed
+  R("designer_set", P, "ores.2", nil) -- (the own fluid, only there for its temperature)
   R("designer_set", P, "physics.pressure", 1000)
   R("designer_set", P, "terrain.liquid", "slime")
   R("designer_set", P, "resources", {{resource = "@ore:ore1", frequency = 1, size = 1, richness = 1}})
@@ -1579,6 +1751,13 @@ local function test_roundtrip()
     if e.type == "mining-drill-productivity-bonus" and math.abs(e.modifier - 0.15) < 0.001 then mining = true end
   end
   check("its research unlocks the recipe and gives mining productivity", unlocks and mining)
+  local hot, water
+  for _, e in ipairs(recipe and recipe.products or {}) do if e.name == "steam" then hot = e end end
+  for _, e in ipairs(recipe and recipe.ingredients or {}) do if e.name == "water" then water = e end end
+  check("its recipe makes 500 degree steam (temperature through the code)", hot and hot.temperature == 500,
+    recipe and serpent.line(recipe.products))
+  check("...from water at 20-90 degrees", water and water.minimum_temperature == 20 and water.maximum_temperature == 90,
+    water and serpent.line(water))
   local s = game.planets[P].create_surface()
   generate(s, 7)
   check("its ore generates near the landing spot", nearest(s, P .. "-ore-ore1", 224) <= 200)

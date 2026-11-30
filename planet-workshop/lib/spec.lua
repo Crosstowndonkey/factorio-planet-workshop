@@ -90,8 +90,19 @@ local function ref(value)
   return value
 end
 
---- A list of {name, amount} (also accepts {name = , amount = }).
-local function amounts(value, problems, what)
+--- The widest temperatures a code may hold (each fluid's own range is applied by the loader, which knows it).
+M.TEMPERATURE = {low = -1000000, high = 100000000}
+
+--- A temperature (degrees C, whole numbers) or nil when missing or not a number.
+local function temperature(value)
+  if type(value) ~= "number" or value ~= value then return nil end
+  return math.floor(number(value, M.TEMPERATURE.low, M.TEMPERATURE.high, 0) + 0.5)
+end
+
+--- A list of {name, amount} (also accepts {name = , amount = }). `temps`: "result" keeps a fluid result's
+--- `temperature`; "ingredient" keeps a fluid ingredient's `min_temperature` / `max_temperature` (swapped if the
+--- wrong way round). Missing = the fluid's own temperature (results) or any temperature (ingredients).
+local function amounts(value, problems, what, temps)
   local out = {}
   for _, entry in ipairs(list(value)) do
     local name, amount
@@ -100,7 +111,15 @@ local function amounts(value, problems, what)
     end
     name = ref(name)
     if name and #out < M.LIMITS.ingredients then
-      out[#out + 1] = {name = name, amount = math.floor(number(amount, 1, 65535, 1))}
+      local e = {name = name, amount = math.floor(number(amount, 1, 65535, 1))}
+      if temps == "result" then
+        e.temperature = temperature(entry.temperature)
+      elseif temps == "ingredient" then
+        local low, high = temperature(entry.min_temperature), temperature(entry.max_temperature)
+        if low and high and low > high then low, high = high, low end
+        e.min_temperature, e.max_temperature = low, high
+      end
+      out[#out + 1] = e
     elseif type(entry) ~= "table" or not name then
       problem(problems, "bad-entry", what)
     end
@@ -280,7 +299,7 @@ function M.normalize(raw, problems)
       name = text(s.name, M.LIMITS.name, p.name .. " science pack"),
       tint = M.color(s.tint) or {r = 1, g = 1, b = 1},
       base = ref(s.base) or "automation-science-pack",
-      ingredients = amounts(s.ingredients, problems, "science pack recipe"),
+      ingredients = amounts(s.ingredients, problems, "science pack recipe", "ingredient"),
       count = math.floor(number(s.count, 1, 100, 1)),
       time = number(s.time, 0.1, 600, 5),
       category = ref(s.category) or "crafting",
@@ -312,8 +331,8 @@ function M.normalize(raw, problems)
       local recipe = {
         key = k,
         name = text(r.name, M.LIMITS.name, nil),
-        ingredients = amounts(r.ingredients, problems, "recipe"),
-        results = amounts(r.results, problems, "recipe"),
+        ingredients = amounts(r.ingredients, problems, "recipe", "ingredient"),
+        results = amounts(r.results, problems, "recipe", "result"),
         time = number(r.time, 0.1, 600, 1),
         category = ref(r.category) or "crafting",
         only_here = r.only_here == true,

@@ -145,6 +145,61 @@
       "category": "chemistry",
       "time": 1,
       "only_here": true
+    },
+    {
+      "key": "boil",
+      "name": "Hot steam",
+      "ingredients": [
+        {
+          "name": "water",
+          "amount": 10,
+          "min_temperature": 15,
+          "max_temperature": 60
+        }
+      ],
+      "results": [
+        {
+          "name": "steam",
+          "amount": 10,
+          "temperature": 500
+        },
+        {
+          "name": "steam",
+          "amount": 5,
+          "temperature": 165
+        }
+      ],
+      "category": "chemistry",
+      "time": 1,
+      "enabled": true
+    },
+    {
+      "key": "warm",
+      "name": "Warm water",
+      "ingredients": [
+        [
+          "iron-plate",
+          1
+        ]
+      ],
+      "results": [
+        {
+          "name": "water",
+          "amount": 10,
+          "temperature": 150
+        },
+        {
+          "name": "steam",
+          "amount": 10
+        },
+        {
+          "name": "steam",
+          "amount": 5,
+          "temperature": 15
+        }
+      ],
+      "category": "chemistry",
+      "time": 1
     }
   ],
   "technologies": [
