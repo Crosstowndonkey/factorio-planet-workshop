@@ -2,7 +2,7 @@ Design your own Space Age planets in an in-game **Planet Designer**, with no mod
 
 ## The Planet Designer
 Start **New game > Scenarios > Planet Designer (Planet Workshop)**. A short "How it works" guide opens first. Then you get a window with a live preview of your planet, made by exactly the same rules the finished planet uses:
-- **World:** land shape, liquid (water, lava, oil, ammonia, slime), up to 12 ground tiles from any planet mixed by share, cliffs, plants, rocks, decorations, resources (with frequency, size, richness and "near the start"), and enemies (biters, pentapods or demolishers).
+- **World:** land shape, liquid (water, lava, oil, ammonia, slime), up to 12 ground tiles from any planet mixed by share, cliffs, plants, rocks, decorations, resources (with frequency, size, richness and "near the start"), and enemies: up to four kinds per planet, each with its own amount - biters, pentapods, demolishers, and the enemies from your enemy mods (see "Works with" below).
 - **Planet:** gravity, air pressure, magnetic field, solar power, day length, freezing, lightning storms, the space route and its asteroids, its place on the star map, and its look. By default the picture in space matches the colour of its ground. "Same as" buttons copy a vanilla planet's physics, or add its resources, in one click.
 - **Production:** the planet's **own ores and fluid wells**, its **own science pack** (ingredients, machine, time, made only there, spoiling), its **own recipes**, and its **own research**: the discovery technology and new technologies with prerequisites, costs and rewards.
 - **Start area:** shape the land around the landing spot in Factorio's own **map editor**. Paint ground and water; place ores, trees, rocks, cliffs and nests. The planet is then the same world every game, with your changes on top.
@@ -22,6 +22,13 @@ Start **New game > Scenarios > Planet Designer (Planet Workshop)**. A short "How
 - **Share picture:** saves a picture of your planet with a card about it, ready to post next to its code.
 - **Import code:** load anyone's planet into the designer to play it or change it. Change someone else's planet and share it, and it becomes **your remix**: its own id, you as author, and "Based on X by Y" in its description.
 - Codes list the other mods a planet uses, so a game without them says which one is missing.
+
+## Works with enemy mods
+Any enemy mod whose nests are placed by map generation shows up in the designer's Enemies list. Checked with:
+- **Their own enemies:** Zombie Horde - Faction, Frost Biters, Explosive Biters, Fulgoran enemies (Electric_flying_enemies), Enemy Race Manager's Zerg, Protoss and Red Army, Silba's Replicators.
+- **Added to the biters:** Armoured Biters, Toxic Biters, Arachnids, 5Dim's New Enemies, Big Monsters' worms, ERM's own biters, Rampant (its AI runs on your planets too).
+- **New units:** Phoenix, Behemoth Enemies (its behemoth demolisher joins planets with demolishers), Bob's Enemies (vanilla nests with Bob's units: its own nest types only appear on Nauvis).
+- Fulgoran enemies' vault guardian only appears on Fulgora itself. Enemies a planet mod places by itself (like Carna's) can't be added.
 
 ## Good to know
 - Planets are added when the game starts, so a new code needs a restart, like any mod setting.

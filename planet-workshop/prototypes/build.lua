@@ -10,6 +10,7 @@ local util = require("util")
 local asteroid_util = require("__space-age__.prototypes.planet.asteroid-spawn-definitions")
 local spec = require("__planet-workshop__.lib.spec")
 local mapgen = require("__planet-workshop__.lib.mapgen")
+local factions = require("__planet-workshop__.lib.factions")
 local kitdefs = require("__planet-workshop__.prototypes.kit")
 
 local M = {}
@@ -541,7 +542,9 @@ function Builder:lookup()
       local r = data.raw.resource[name]
       return r and {fluid = (r.category or ""):find("fluid") ~= nil, autoplace = r.autoplace ~= nil} or nil
     end,
-    entity = function(name) return kitdefs.entity_exists(name) ~= nil end,
+    entity = kitdefs.autoplaced_entity,
+    segmented = function(name) return data.raw["segmented-unit"] ~= nil and data.raw["segmented-unit"][name] ~= nil end,
+    factions = function() return {} end, -- (enemies come in data-final-fixes: M.finish_all)
     cliff = function(name) return data.raw.cliff ~= nil and data.raw.cliff[name] ~= nil end,
     decoratives = kitdefs.planet_decoratives,
     pollutant = function(name) return data.raw["airborne-pollutant"] ~= nil and data.raw["airborne-pollutant"][name] ~= nil end,
@@ -552,11 +555,10 @@ end
 
 function Builder:build_planet()
   local p = self.p
-  local made = mapgen.build(p, self:lookup(), function(key, ...) self:problem(key, ...) end)
+  local made = mapgen.build(p, self:lookup(), function(key, ...) self:problem(key, ...) end, {no_enemies = true})
   self.picture, self.sky, self.starting = made.picture, made.sky, made.starting
   local mgs = made.mgs
   local base = data.raw.planet[self.picture]
-  local enemy_fields = {pollutant_type = made.pollutant}
   local planet = util.table.deepcopy(base)
   local sky = data.raw.planet[self.sky] or base
   planet.surface_render_parameters = util.table.deepcopy(sky.surface_render_parameters)
@@ -585,7 +587,8 @@ function Builder:build_planet()
   planet.subgroup = "planets"
   planet.map_seed_offset = hash(p.id)
   planet.map_gen_settings = mgs
-  planet.pollutant_type = enemy_fields.pollutant_type
+  planet.pollutant_type = nil -- (set with the enemies, in M.finish_all)
+  planet.territory_settings = nil
   planet.entities_require_heating = p.physics.freezing or nil
   planet.lightning_properties = p.physics.lightning and data.raw.planet.fulgora and
     util.table.deepcopy(data.raw.planet.fulgora.lightning_properties) or nil
@@ -671,11 +674,76 @@ function M.build_all(found, problems)
       report.planets[#report.planets + 1] = {
         id = p.id, name = p.name, author = p.author, planet = b:name(), discovery = b:name("discovery"),
         pack = p.science and b:name("pack") or nil, code = entry.code, picture = b.picture, sky = b.sky,
-        starting = b.starting, start = p.start, credits = p.credits,
+        starting = b.starting, start = p.start, credits = p.credits, enemies = p.enemies,
       }
     end
   end
   return report
+end
+
+-- After every other mod (data-final-fixes) ----------------------------------------------------------------------
+
+local LIST_TYPES = {entity = true, decorative = true, tile = true}
+
+--- Takes out of a planet's map settings whatever can't be autoplaced any more: another mod (Bob's Enemies, 5Dim's,
+--- Toxic Biters...) may have taken an entity's, decorative's or tile's autoplace away after the planet was built,
+--- and Factorio refuses to start with one listed. Each is left out with a problem line.
+local function drop_unplaceable(planet, name, problems)
+  local settings = planet.map_gen_settings and planet.map_gen_settings.autoplace_settings or {}
+  local props = planet.map_gen_settings and planet.map_gen_settings.property_expression_names or {}
+  for kind in pairs(LIST_TYPES) do
+    local list = settings[kind] and settings[kind].settings or {}
+    local names = {}
+    for n in pairs(list) do names[#names + 1] = n end
+    table.sort(names)
+    for _, n in ipairs(names) do
+      local ok
+      if kind == "entity" then
+        ok = kitdefs.autoplaced_entity(n)
+      elseif kind == "tile" then
+        ok = data.raw.tile[n] ~= nil and data.raw.tile[n].autoplace ~= nil
+      else
+        local d = data.raw["optimized-decorative"] and data.raw["optimized-decorative"][n]
+        ok = d ~= nil and d.autoplace ~= nil
+      end
+      if not ok then
+        list[n] = nil
+        if kind ~= "decorative" then
+          props[kind .. ":" .. n .. ":probability"] = nil
+          props[kind .. ":" .. n .. ":richness"] = nil
+        end
+        problems[#problems + 1] = {"planet-workshop-problem.placement-removed", name, n}
+      end
+    end
+  end
+end
+
+--- Runs in data-final-fixes, once the other mods have added, changed and removed their enemies: finds the enemy
+--- factions (stored for the designer in the "planet-workshop-factions" mod-data), adds each planet's enemies, and
+--- makes sure nothing a planet lists has lost its autoplace. New problems are added to the report.
+function M.finish_all(report)
+  local found = factions.scan_data()
+  data:extend{{type = "mod-data", name = "planet-workshop-factions", data = found}}
+  local L = {
+    entity = kitdefs.autoplaced_entity,
+    segmented = function(name) return data.raw["segmented-unit"] ~= nil and data.raw["segmented-unit"][name] ~= nil end,
+    factions = function() return found.factions end,
+    pollutant = function(name) return data.raw["airborne-pollutant"] ~= nil and data.raw["airborne-pollutant"][name] ~= nil end,
+  }
+  local first_new = #report.problems + 1
+  for _, entry in ipairs(report.planets) do
+    local planet = data.raw.planet[entry.planet]
+    if planet and planet.map_gen_settings then
+      local out = {mgs = planet.map_gen_settings}
+      mapgen.enemies({enemies = entry.enemies}, L, function(key, ...)
+        report.problems[#report.problems + 1] = {"planet-workshop-problem." .. key, entry.name, ...}
+      end, out)
+      planet.pollutant_type = out.pollutant
+      if out.territory then planet.map_gen_settings.territory_settings = out.territory end
+      drop_unplaceable(planet, entry.name, report.problems)
+    end
+  end
+  for i = first_new, #report.problems do log("Planet Workshop problem: " .. serpent.line(report.problems[i])) end
 end
 
 return M

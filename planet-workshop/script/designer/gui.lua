@@ -14,6 +14,8 @@ local startarea = require("__planet-workshop__.script.startarea")
 
 local W = require("__planet-workshop__.script.designer.widgets")
 local production = require("__planet-workshop__.script.designer.production")
+local enemies = require("__planet-workshop__.script.designer.enemies")
+local factions = require("__planet-workshop__.lib.factions")
 
 local M = {}
 
@@ -39,7 +41,6 @@ local LIQUIDS = {"water", "lava", "oil", "ammonia", "slime", "none"}
 local CLIFFS = {"none", "nauvis", "vulcanus", "gleba", "fulgora"}
 local PLANTS = {"forest", "dry-trees", "lichen", "gleba-plants"}
 local ROCKS = {"rocks", "volcanic-rocks", "fulgora-rocks", "ruins", "icebergs", "stromatolites"}
-local ENEMIES = {"none", "biters", "pentapods", "demolishers"}
 local PICTURES = {"auto", "nauvis", "vulcanus", "gleba", "fulgora", "aquilo"}
 local STARTING = {"default", "yes", "no"}
 local ASTEROIDS = {}
@@ -200,9 +201,50 @@ local function tab_resources(c, d)
 end
 
 local function tab_enemies(c, d)
-  dropdown(c, L("enemy-kind"), "enemies.kind", ENEMIES, "enemies", d.enemies.kind)
-  if d.enemies.kind ~= "none" then amount_slider(c, L("amount"), "enemies.amount", d.enemies.amount) end
-  hint(c, L("enemies-hint-" .. d.enemies.kind))
+  local list = d.enemies.factions
+  hint(c, L("enemies-hint"))
+  if #list == 0 then hint(c, L("enemies-hint-none")) end
+  for i, entry in ipairs(list) do
+    local info = enemies.describe(entry.id)
+    local box = W.box(c)
+    local top = box.add{type = "flow", direction = "horizontal"}
+    top.style.vertical_align = "center"
+    if info and info.icon then top.add{type = "sprite", sprite = "entity/" .. info.icon}.style.size = 32 end
+    local name = top.add{type = "label", caption = info and info.name or L("not-in-game", entry.id), style = "caption_label"}
+    if not info then name.style.font_color = {1, 0.5, 0.4} end
+    if info and info.mod then top.add{type = "label", caption = L("enemies-from", enemies.mod_title(info.mod))} end
+    local gap = top.add{type = "empty-widget"}
+    gap.style.horizontally_stretchable = true
+    W.remove_button(top, "enemies.factions", i)
+    amount_slider(box, L("amount"), "enemies.factions." .. i .. ".amount", entry.amount or 1)
+    local kind = factions.kind_of(entry.id)
+    if kind then hint(box, L("enemies-hint-" .. kind)) end
+    if info and #info.extra_mods > 0 then
+      local mods = {""}
+      for j, mod in ipairs(info.extra_mods) do
+        if j > 1 then mods[#mods + 1] = ", " end
+        mods[#mods + 1] = enemies.mod_title(mod)
+        if j >= 6 then break end
+      end
+      hint(box, L("enemies-extra-nests", mods))
+    end
+  end
+  if #list < factions.MAX then
+    local have, ids, items = {}, {}, {L("enemies-add-choose")}
+    for _, entry in ipairs(list) do have[entry.id] = true end
+    for _, choice in ipairs(enemies.choices()) do
+      if not have[choice.id] then
+        ids[#ids + 1] = choice.id
+        local caption = {"", choice.icon and ("[entity=" .. choice.icon .. "] ") or "", choice.name}
+        if choice.mod then caption[#caption + 1] = {"", "  [color=0.7,0.7,0.7](", enemies.mod_title(choice.mod), ")[/color]"} end
+        items[#items + 1] = caption
+      end
+    end
+    local f = row(c, L("enemies-add"), L("enemies-add-tooltip"))
+    f.add{type = "drop-down", items = items, selected_index = 1, tags = {pw = "add-faction", values = ids}}.style.width = 300
+  else
+    hint(c, L("enemies-max", factions.MAX))
+  end
 end
 
 local function tab_start(c, d, ps)
@@ -332,7 +374,7 @@ local function tab_testplay(c, d, ps)
   pick(L("test-research"), "research", TEST_RESEARCH, opts.research or "all")
   c.add{type = "checkbox", caption = L("test-free-crafting"), state = opts.free_crafting == true,
     tooltip = L("test-free-crafting-tooltip"), tags = {pw = "test-check", key = "free_crafting"}}
-  if d.enemies.kind ~= "none" then
+  if #d.enemies.factions > 0 then
     c.add{type = "checkbox", caption = L("test-enemies"), state = opts.enemies ~= false,
       tags = {pw = "test-check", key = "enemies"}}
   end

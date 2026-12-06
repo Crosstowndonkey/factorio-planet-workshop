@@ -14,6 +14,7 @@
 -- Works in both stages (no game API needed).
 
 local catalog = require("__planet-workshop__.lib.catalog")
+local factions = require("__planet-workshop__.lib.factions")
 
 local M = {}
 
@@ -247,11 +248,26 @@ function M.normalize(raw, problems)
   p.terrain.plants = style_amount(terrain.plants, catalog.PLANTS, true)
   p.terrain.rocks = style_amount(terrain.rocks, catalog.ROCKS, true)
 
+  -- enemies: up to 4 factions {id = <autoplace control> | "force:<name>" | "demolishers", amount} (lib/factions.lua).
+  -- Codes from 1.0.x have one `kind` instead; codes from 1.1 carry both, so older versions still load them.
   local enemies = type(raw.enemies) == "table" and raw.enemies or {}
-  p.enemies = {
-    kind = catalog.ENEMIES[enemies.kind] and enemies.kind or "none",
-    amount = number(enemies.amount, 1 / 6, 6, 1),
-  }
+  local chosen = {}
+  if type(enemies.factions) == "table" then
+    local seen = {}
+    for _, f in ipairs(list(enemies.factions)) do
+      local id = type(f) == "table" and factions.valid_id(f.id)
+      if id and not seen[id] and #chosen < factions.MAX then
+        seen[id] = true
+        chosen[#chosen + 1] = {id = id, amount = number(f.amount, 1 / 6, 6, 1)}
+      elseif not (id and seen[id]) then
+        problem(problems, "bad-entry", "enemies")
+      end
+    end
+  else
+    local kind = catalog.ENEMIES[enemies.kind] and enemies.kind or "none"
+    if kind ~= "none" then chosen[1] = {id = factions.KIND_IDS[kind], amount = number(enemies.amount, 1 / 6, 6, 1)} end
+  end
+  p.enemies = {factions = chosen, kind = factions.closest_kind(chosen), amount = chosen[1] and chosen[1].amount or 1}
 
   -- Ores first: resources and recipes refer to them.
   p.ores, p.ore_keys = {}, {}

@@ -1,0 +1,2 @@
+{"name":"pw-compat","version":"0.0.1","title":"PW enemy compat check (temporary)","author":"test","factorio_version":"2.1",
+ "dependencies":["base","space-age","planet-workshop","? pw-codes"]}

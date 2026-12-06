@@ -13,6 +13,7 @@ local preview = require("__planet-workshop__.script.designer.preview")
 local checks = require("__planet-workshop__.script.designer.checks")
 local gui = require("__planet-workshop__.script.designer.gui")
 local starting = require("__planet-workshop__.script.starting")
+local enemies = require("__planet-workshop__.script.designer.enemies")
 
 local M = {}
 
@@ -164,6 +165,16 @@ function M.start(player)
   if ps.walking then ps.walking = false end
   local force = test_force(player)
   if opts.research == "all" then force.research_all_technologies() end
+  -- every faction on the planet fights the tester (another mod may have set a ceasefire with new forces)
+  for _, name in ipairs(enemies.forces(p.enemies.factions)) do
+    local foe = game.forces[name]
+    if foe and foe ~= force then
+      force.set_friend(foe, false)
+      force.set_cease_fire(foe, false)
+      foe.set_friend(force, false)
+      foe.set_cease_fire(force, false)
+    end
+  end
   local position = starting.dry_spot(surface, {0, 0}, 96)
   force.set_spawn_position(position, surface)
   player.teleport(position, surface)

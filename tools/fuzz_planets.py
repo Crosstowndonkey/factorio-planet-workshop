@@ -29,6 +29,7 @@ CLIFFS = ["none", "nauvis", "vulcanus", "gleba", "fulgora"]
 PLANTS = ["forest", "dry-trees", "lichen", "gleba-plants"]
 ROCKS = ["rocks", "volcanic-rocks", "fulgora-rocks", "ruins", "icebergs", "stromatolites"]
 ENEMIES = ["none", "biters", "pentapods", "demolishers"]
+FACTIONS = ["enemy-base", "gleba_enemy_base", "demolishers", "no_such_control", "force:enemy", "bad id!", "x" * 150]
 PICTURES = ["auto", "nauvis", "vulcanus", "gleba", "fulgora", "aquilo"]
 ASTEROIDS = ["nauvis_vulcanus", "nauvis_gleba", "gleba_aquilo", "aquilo_solar_system_edge"]
 EFFECTS = ["mining-drill-productivity-bonus", "laboratory-speed", "laboratory-productivity", "worker-robot-speed",
@@ -119,7 +120,9 @@ def planet(r, i, broken):
                     "cliffs": {"style": m(r.choice(CLIFFS)), "amount": m(r.uniform(0, 8))},
                     "plants": {"styles": m(r.sample(PLANTS, r.randint(0, 4))), "amount": m(r.uniform(0, 8))},
                     "rocks": {"styles": m(r.sample(ROCKS, r.randint(0, 6))), "amount": m(r.uniform(0, 8))}},
-        "enemies": {"kind": m(r.choice(ENEMIES)), "amount": m(r.uniform(0, 8))},
+        "enemies": {"kind": m(r.choice(ENEMIES)), "amount": m(r.uniform(0, 8)),
+                    "factions": m([m({"id": m(r.choice(FACTIONS)), "amount": m(r.uniform(0, 8))})
+                                   for _ in range(r.randint(0, 6))]) if r.random() < 0.6 else None},
         "ores": m(ores),
         "resources": [m({"resource": m(r.choice(RESOURCES + own + ["nope"])), "frequency": m(r.uniform(0, 8)),
                          "size": m(r.uniform(0, 8)), "richness": m(r.uniform(0, 8)),

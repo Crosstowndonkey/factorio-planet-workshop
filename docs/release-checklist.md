@@ -1,7 +1,8 @@
 # Release checklist
 
-Before publishing a release, after `tools/run_tests.sh` passes (and `tools/mp_test.sh` for bigger changes), play it
-for about 15 minutes in your real game with only Planet Workshop and Space Age enabled.
+Before publishing a release, after `tools/run_tests.sh` passes (and `tools/mp_test.sh` for bigger changes, and
+`tools/compat/compat_enemies.sh` when enemies or map generation changed), play it for about 15 minutes in your real
+game with only Planet Workshop and Space Age enabled.
 
 1. **Designer.** New game > Scenarios > Planet Designer. Does "How it works" open? Make a small planet: pick ground
    tiles, a liquid, "Add the resources of: Nauvis", maybe an own ore. Does the preview follow your changes?

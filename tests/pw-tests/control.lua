@@ -12,10 +12,13 @@
 --   sameworld the preview and a planet surface on the same seed are identical (start areas rely on it)
 --   testplay the designer's checks (warnings for unplayable planets) and test play: landing as a character with
 --           the planet's physics, coming back, dying
+--   factions (with the fake enemy mod tests/pw-faction) enemies from other mods found by their control, on their own
+--           forces; things another mod took the autoplace from left out; the designer's Enemies list, codes, test play
 local codes = require("__planet-workshop__.lib.codes")
 local json = require("__planet-workshop__.lib.json")
 local base64 = require("__planet-workshop__.lib.base64")
 local inflate = require("__planet-workshop__.lib.inflate")
+local startarea = require("__planet-workshop__.script.startarea")
 
 local passed, failed = 0, 0
 local function check(name, ok, detail)
@@ -594,6 +597,10 @@ local function test_designer()
     local design = R("designer_designs")[1]
     local read = pack and pack.planets[1]
     if read then read.mods = nil end -- (the code also says which other mods it uses)
+    -- (and the closest single enemy choice, for versions before 1.1: a planet without enemies is "none")
+    check("the code carries the old enemy kind for older versions", read and read.enemies.kind == "none" and
+      read.enemies.amount == 1, read and serpent.line(read.enemies))
+    if read then read.enemies = {factions = read.enemies.factions} end
     check("Get code makes a code that reads back as the same planet", pack and same(read, design),
       pack and serpent.line(pack.planets[1].terrain))
     local count = R("designer_import", player.index, "junk with no code")
@@ -1889,6 +1896,239 @@ end
 
 -- Runner ----------------------------------------------------------------------------------------------------
 
+-- factions ---------------------------------------------------------------------------------------------------
+-- With the fake enemy mod (tests/pw-faction): enemies from any mod, found by their autoplace control, on Planet
+-- Workshop planets; things another mod took the autoplace from left out; the designer's Enemies list.
+
+local function faction_planet_problems(name)
+  local list = {}
+  for _, p in ipairs(report().problems) do
+    if p[2] == name then list[#list + 1] = p end
+  end
+  return list
+end
+
+local function by_force(s, area)
+  local n = {}
+  for _, e in pairs(s.find_entities_filtered{area = area}) do
+    local f = e.force.name
+    if f ~= "neutral" and f ~= "player" then n[e.name .. "@" .. f] = (n[e.name .. "@" .. f] or 0) + 1 end
+  end
+  return n
+end
+
+local function test_factions()
+  local function pos(list, value) for i, v in ipairs(list or {}) do if v == value then return i end end return nil end
+  local found = prototypes.mod_data["planet-workshop-factions"]
+  check("the factions found are stored for the designer", found ~= nil)
+  local F = found and found.data.factions or {}
+  local order = found and found.data.order or {}
+  local function has(list, name) for _, n in ipairs(list or {}) do if n == name then return true end end return false end
+  check("vanilla first: biters, then pentapods", order[1] == "enemy-base" and order[2] == "gleba_enemy_base", serpent.line(order))
+  local biters, fake, lonely = F["enemy-base"], F["pw-fake-enemy-base"], F["force:pw-fake-lonely"]
+  check("biters: the vanilla nests", biters and has(biters.nests, "biter-spawner") and has(biters.nests, "spitter-spawner"))
+  check("biters: plus another mod's nest on their control (like Armoured Biters)", biters and has(biters.nests, "pw-fake-armoured-nest"))
+  check("biters: not the worm another mod took the autoplace from", biters and not has(biters.worms, "behemoth-worm-turret") and
+    has(biters.worms, "small-worm-turret"), biters and serpent.line(biters.worms))
+  check("biters are drawn by pollution", biters and biters.pollutant == "pollution")
+  check("pentapods are drawn by spores", F["gleba_enemy_base"] and F["gleba_enemy_base"].pollutant == "spores")
+  check("a modded faction: its own control and force", fake and fake.control == "pw-fake-enemy-base" and fake.force == "pw-fake")
+  check("its nest, worm and a building of another type (a lightning attractor)", fake and has(fake.nests, "pw-fake-nest") and
+    has(fake.worms, "pw-fake-worm") and has(fake.others, "pw-fake-core"), fake and serpent.line(fake))
+  check("not a nest placed only by script (probability 0)", fake and not has(fake.nests, "pw-fake-scripted-nest"))
+  check("it is drawn by what its nests absorb (spores)", fake and fake.pollutant == "spores")
+  check("a nest without a control: a faction named after its force", lonely and lonely.control == nil and
+    has(lonely.nests, "pw-fake-lonely-nest"))
+  check("no faction for neutral things (trees, rocks, ruins)", F["force:neutral"] == nil and F["force:player"] == nil)
+  local forces = {}
+  for name in pairs(game.forces) do forces[#forces + 1] = name end
+  table.sort(forces)
+  info("forces at the start: " .. table.concat(forces, ", "))
+
+  -- Horde: the fake faction at 200% and biters
+  local H = prototypes.space_location["pw-hord0010"]
+  check("Horde loaded", H ~= nil)
+  local mgs = H and H.map_gen_settings
+  local controls = mgs and mgs.autoplace_controls or {}
+  local ents = mgs and mgs.autoplace_settings.entity.settings or {}
+  check("Horde: the faction's control at its amount (richness 1, which AI mods need)", controls["pw-fake-enemy-base"] and
+    math.abs(controls["pw-fake-enemy-base"].size - 2) < 0.01 and math.abs(controls["pw-fake-enemy-base"].frequency - 2) < 0.01 and
+    controls["pw-fake-enemy-base"].richness == 1, serpent.line(controls["pw-fake-enemy-base"]))
+  check("Horde: the biters' control", controls["enemy-base"] and math.abs(controls["enemy-base"].size - 3) < 0.01)
+  check("Horde: the faction's nest, worm and core listed", ents["pw-fake-nest"] and ents["pw-fake-worm"] and ents["pw-fake-core"])
+  check("Horde: the extra biter nest listed", ents["pw-fake-armoured-nest"] ~= nil)
+  check("Horde: nothing without an autoplace listed", ents["behemoth-worm-turret"] == nil and ents["tree-01"] == nil and
+    ents["pw-fake-scripted-nest"] == nil)
+  check("Horde: pollution type of the first faction on a tie (spores)", H and H.pollutant_type and H.pollutant_type.name == "spores",
+    H and H.pollutant_type and H.pollutant_type.name)
+  local removed = prototypes.mod_data["pw-faction-removed"].data
+  check("Horde: its forest is there without the tree that lost its autoplace", ents["tree-02"] ~= nil)
+  local problems = faction_planet_problems("Horde")
+  local removed_lines = 0
+  for _, p in ipairs(problems) do if p[1] == "planet-workshop-problem.placement-removed" then removed_lines = removed_lines + 1 end end
+  check("Horde: the tree and the decoration that lost their autoplace are reported", removed_lines == 2 and
+    find_problem("placement-removed", "Horde", "tree-01") and find_problem("placement-removed", "Horde", removed.decorative),
+    serpent.line(problems))
+  check("Horde: no decoration without an autoplace", mgs and mgs.autoplace_settings.decorative.settings[removed.decorative] == nil)
+
+  -- Lonely: a no-control faction, a faction that isn't in this game, demolishers, a repeat
+  local Lp = prototypes.space_location["pw-lone0011"]
+  check("Lonely loaded (a missing faction never stops a planet)", Lp ~= nil)
+  check("Lonely: the missing faction is reported", find_problem("faction-missing", "Lonely", "no_such_control"))
+  local lents = Lp and Lp.map_gen_settings.autoplace_settings.entity.settings or {}
+  check("Lonely: the no-control nest listed", lents["pw-fake-lonely-nest"] ~= nil)
+  check("Lonely: factions win over the old kind (no biters)", lents["biter-spawner"] == nil)
+  check("Lonely: demolisher territories", Lp and Lp.map_gen_settings.territory_settings ~= nil and
+    #Lp.map_gen_settings.territory_settings.units == 3)
+  check("Lonely: drawn by pollution (its nests are biter copies)",
+    Lp and Lp.pollutant_type and Lp.pollutant_type.name == "pollution")
+
+  -- Verdant (an old code with kind "biters"): loads, gets the biters faction
+  local V = prototypes.space_location["pw-verd0005"]
+  local vents = V and V.map_gen_settings.autoplace_settings.entity.settings or {}
+  check("Verdant: an old biters code loads with the biters faction", vents["biter-spawner"] and vents["pw-fake-armoured-nest"] and
+    not vents["behemoth-worm-turret"])
+  check("Verdant: no problem about the behemoth worm (it was never listed)", not find_problem("placement-removed", "Verdant",
+    "behemoth-worm-turret"))
+  local B = prototypes.space_location["pw-bloo0006"]
+  local bctl = B and B.map_gen_settings.autoplace_controls or {}
+  check("Bloom: pentapods, with their nest noise and the biters' control", bctl["gleba_enemy_base"] and bctl["enemy-base"] and
+    B.map_gen_settings.property_expression_names["entity:gleba-spawner:probability"] == "pw_k_gleba_spawner")
+  local C = prototypes.space_location["pw-cind0004"]
+  check("Cinder: demolishers", C and C.map_gen_settings.territory_settings ~= nil)
+
+  -- the worlds generate, with each faction on its own force
+  local hs = planet_surface("hord0010", 12)
+  local area = {{-384, -384}, {384, 384}}
+  local n = by_force(hs, area)
+  info("Horde: " .. serpent.line(n))
+  check("Horde generates the faction's nests on its force", (n["pw-fake-nest@pw-fake"] or 0) > 0)
+  check("... its worms", (n["pw-fake-worm@pw-fake"] or 0) > 0)
+  check("... its cores", (n["pw-fake-core@pw-fake"] or 0) > 0)
+  check("... vanilla biters on the enemy force", (n["biter-spawner@enemy"] or 0) + (n["spitter-spawner@enemy"] or 0) +
+    (n["small-worm-turret@enemy"] or 0) + (n["medium-worm-turret@enemy"] or 0) > 0)
+  check("... never the scripted nest or the removed worm", (n["pw-fake-scripted-nest@pw-fake"] or 0) == 0 and
+    (n["behemoth-worm-turret@enemy"] or 0) == 0)
+  check("... no tree-01 (it can't be placed any more)", hs.count_entities_filtered{name = "tree-01", area = area} == 0 and
+    hs.count_entities_filtered{type = "tree", area = area} > 0)
+  check("the faction's force exists once its nests are made", game.forces["pw-fake"] ~= nil)
+  local vs = planet_surface("verd0005", 12)
+  n = by_force(vs, area)
+  info("Verdant: " .. serpent.line(n))
+  check("Verdant (biters) generates the other mod's biter nest too", (n["pw-fake-armoured-nest@enemy"] or 0) > 0 and
+    (n["biter-spawner@enemy"] or 0) > 0)
+  local ls = planet_surface("lone0011", 12)
+  n = by_force(ls, area)
+  info("Lonely: " .. serpent.line(n))
+  check("Lonely generates the no-control nests on their force", (n["pw-fake-lonely-nest@pw-fake-lonely"] or 0) > 0)
+
+  -- The designer: the Enemies list
+  local player = game.players[1]
+  local P = player.index
+  R("start_designer")
+  R("designer_tab", P, "enemies")
+  local function adder() return find(root(player), function(t) return t.pw == "add-faction" end) end
+  local add = adder()
+  check("an Add enemies list", add ~= nil and add.selected_index == 1)
+  local ids = add and add.tags.values or {}
+  check("it offers vanilla first", ids[1] == "enemy-base" and ids[2] == "gleba_enemy_base" and ids[3] == "demolishers", serpent.line(ids))
+  check("it offers the modded factions", pos(ids, "pw-fake-enemy-base") ~= nil and pos(ids, "force:pw-fake-lonely") ~= nil)
+  local function pick(id)
+    local dd = adder()
+    dd.selected_index = pos(dd.tags.values, id) + 1
+    R("designer_event", "on_gui_selection_state_changed", {element = dd, player_index = P})
+  end
+  pick("pw-fake-enemy-base")
+  pick("enemy-base")
+  local d = R("designer_designs")[1]
+  check("two factions added, in order", #d.enemies.factions == 2 and d.enemies.factions[1].id == "pw-fake-enemy-base" and
+    d.enemies.factions[2].id == "enemy-base" and d.enemies.factions[1].amount == 1, serpent.line(d.enemies))
+  check("an added faction isn't offered again", pos(adder().tags.values, "enemy-base") == nil)
+  local slider = find(root(player), function(t) return t.pw == "amount" and t.path == "enemies.factions.1.amount" end)
+  slider.slider_value = 9 -- 300%
+  R("designer_event", "on_gui_value_changed", {element = slider, player_index = P})
+  check("each faction has its own amount", R("designer_designs")[1].enemies.factions[1].amount == 3)
+  local list = R("designer_checks", P)
+  check("a warning: one faction isn't drawn by this planet's pollution", has_check(list, "pollution-mismatch", "warning"))
+  pick("gleba_enemy_base")
+  pick("demolishers")
+  check("four factions at most: no more offered", adder() == nil and #R("designer_designs")[1].enemies.factions == 4)
+  list = R("designer_checks", P)
+  check("pentapods still need swamp", has_check(list, "pentapods-need-slime", "warning"))
+  -- remove pentapods and demolishers with their buttons
+  for _ = 1, 2 do
+    local remove = find(root(player), function(t) return t.pw == "remove" and t.path == "enemies.factions" and t.index == 3 end)
+    R("designer_event", "on_gui_click", {element = remove, player_index = P})
+  end
+  check("removed with the remove buttons", #R("designer_designs")[1].enemies.factions == 2)
+
+  -- the code: factions, the closest old kind, and the mod they come from
+  local code = R("designer_code", P)
+  local read = codes.decode_body(code:sub(5)).planets[1]
+  check("the code holds the factions", read.enemies.factions and #read.enemies.factions == 2 and
+    read.enemies.factions[1].id == "pw-fake-enemy-base" and read.enemies.factions[1].amount == 3, serpent.line(read.enemies))
+  check("and the closest old kind, so older versions load it (biters, amount of the first)", read.enemies.kind == "biters" and
+    read.enemies.amount == 3)
+  check("the faction's mod is in the code's mods list", read.mods and read.mods["pw-faction"] ~= nil, serpent.line(read.mods))
+  local count = R("designer_import", P, code)
+  local back = R("designer_designs")[1]
+  check("importing it gives the same factions", count == 1 and #back.enemies.factions == 2 and back.enemies.kind == nil and
+    back.enemies.factions[2].id == "enemy-base", serpent.line(back.enemies))
+  -- an old code: one kind
+  local old = codes.encode({{id = "oldc0001", name = "Old", enemies = {kind = "pentapods", amount = 2}}})
+  R("designer_import", P, old)
+  local designs = R("designer_designs")
+  local imported = designs[#designs]
+  check("an old code's kind becomes its faction", #imported.enemies.factions == 1 and imported.enemies.factions[1].id ==
+    "gleba_enemy_base" and imported.enemies.factions[1].amount == 2, serpent.line(imported.enemies))
+  -- the old way of setting enemies in a design (saved designer games from 1.0.x keep `kind`)
+  R("designer_set", P, "enemies.kind", "demolishers")
+  check("a design's old kind becomes a faction", #R("designer_designs")[#designs].enemies.factions == 1 and
+    R("designer_designs")[#designs].enemies.factions[1].id == "demolishers")
+  -- a faction that isn't in this game: the window still builds, the checks say so
+  R("designer_set", P, "enemies.factions", {{id = "no_such_control", amount = 1}})
+  R("designer_tab", P, "enemies")
+  check("a missing faction is shown, not an error", find(root(player), function(t) return t.pw == "remove" and
+    t.path == "enemies.factions" end) ~= nil)
+  local missing_line = false
+  for _, c in ipairs(R("designer_checks", P)) do
+    if c.level == "problem" and c.message[1] == "planet-workshop-problem.faction-missing" and c.message[3] == "no_such_control" then
+      missing_line = true
+    end
+  end
+  check("a problem for a faction that isn't in this game", missing_line)
+
+  -- the preview and test play with the fake faction
+  R("designer_set", P, "enemies.factions", {{id = "pw-fake-enemy-base", amount = 6}})
+  R("designer_set", P, "terrain.shape", "continents")
+  R("designer_preview_now", P)
+  return 5, function()
+    R("designer_settle", P)
+    local s = game.surfaces["pw-preview-" .. P]
+    local nests = s.count_entities_filtered{name = "pw-fake-nest", force = "pw-fake"}
+    check("the preview shows the faction's nests on its force", nests > 0, nests)
+    R("designer_do", P, "test-start")
+    return 5, function()
+      check("test play started", player.controller_type == defines.controllers.character)
+      local force, foe = player.force, game.forces["pw-fake"]
+      check("test play: the faction and the tester are enemies", not force.get_cease_fire(foe) and not foe.get_cease_fire(force) and
+        not force.get_friend(foe) and not foe.get_friend(force))
+      R("designer_do", P, "test-stop")
+      -- a hand-made start area keeps an enemy on its own faction's force
+      local t = game.create_surface("pw-factions-start", {width = 64, height = 64})
+      generate(t, 1)
+      startarea.apply(t, {seed = 1, radius = 32, palette = {}, tiles = {}, remove = {},
+        add = {{name = "pw-fake-nest", x = 10, y = 10, enemy = true}, {name = "biter-spawner", x = -10, y = -10, enemy = true}}},
+        function(name) return name end)
+      local placed = t.find_entities_filtered{name = "pw-fake-nest"}[1]
+      local vanilla = t.find_entities_filtered{name = "biter-spawner"}[1]
+      check("start area: a modded nest goes on its faction's force", placed and placed.force.name == "pw-fake",
+        placed and placed.force.name)
+      check("start area: a biter nest on the enemy force", vanilla and vanilla.force.name == "enemy")
+    end
+  end
+end
+
 local SUITES = {
   bridge = function() test_prototypes(); return test_world() end,
   added = test_added,
@@ -1907,6 +2147,7 @@ local SUITES = {
   monkey = test_monkey,
   monkeyload = test_monkeyload,
   saveload = test_save2,
+  factions = test_factions,
   ["existing-removed"] = test_existing_removed,
   ["existing-changed"] = test_existing_changed,
   ["existing-start"] = test_existing_start,

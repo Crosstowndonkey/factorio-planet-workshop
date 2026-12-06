@@ -17,6 +17,7 @@ local startedit = require("__planet-workshop__.script.designer.startedit")
 local startarea = require("__planet-workshop__.script.startarea")
 local share = require("__planet-workshop__.script.designer.share")
 local EXAMPLES = require("__planet-workshop__.script.examples")
+local factions = require("__planet-workshop__.lib.factions")
 
 local M = {}
 
@@ -310,6 +311,7 @@ ACTIONS["import-open"] = function(player) gui.show_import(player) end
 function M.editable(p)
   if not p then return nil end
   p.ore_keys, p.recipe_keys, p.tech_keys = nil, nil, nil
+  p.enemies = {factions = p.enemies.factions} -- (`kind` and `amount` are only for older versions: share.for_code)
   for _, res in ipairs(p.resources) do
     if res.starting == "yes" then res.starting = true elseif res.starting == "no" then res.starting = false else res.starting = nil end
   end
@@ -458,6 +460,14 @@ function M.on_gui_selection_state_changed(event)
     M.set(player, tags.path, effect, true)
   elseif tags.pw == "brush-ore" then
     ps.brush = tags.values[el.selected_index]
+  elseif tags.pw == "add-faction" then -- (the first item is "Choose...")
+    local id = tags.values[el.selected_index - 1]
+    local design = state.current(player)
+    if id and #design.enemies.factions < factions.MAX then
+      table.insert(design.enemies.factions, {id = id, amount = 1})
+      preview.schedule(player.index, 1)
+    end
+    gui.build(player)
   elseif tags.pw == "test-pick" then
     testplay.options(ps)[tags.key] = tags.values[el.selected_index]
   elseif tags.pw == "select-design" then

@@ -8,6 +8,9 @@
 
 local preview = require("__planet-workshop__.script.designer.preview")
 local fluids = require("__planet-workshop__.script.designer.fluids")
+local enemies = require("__planet-workshop__.script.designer.enemies")
+local factions = require("__planet-workshop__.lib.factions")
+local compat = require("__planet-workshop__.lib.compat")
 
 local M = {}
 
@@ -220,8 +223,21 @@ function M.run(design, ps)
   if not water then
     if p.starting_planet then add("warning", "terrain", L("start-needs-water")) else add("note", "terrain", L("no-water")) end
   end
-  if p.enemies.kind == "pentapods" and p.terrain.liquid ~= "slime" then
+  local has = {}
+  for _, entry in ipairs(p.enemies.factions) do has[entry.id] = true end
+  if has[factions.PENTAPODS] and p.terrain.liquid ~= "slime" then
     add("warning", "enemies", L("pentapods-need-slime"))
+  end
+  -- one pollution type per planet: factions drawn by another kind don't come for the factories
+  for _, u in ipairs(made and made.unattracted or {}) do
+    local info = enemies.describe(u.id)
+    local theirs, here = prototypes.airborne_pollutant[u.pollutant], made.pollutant and prototypes.airborne_pollutant[made.pollutant]
+    add("warning", "enemies", L("pollution-mismatch", info and info.name or u.id, theirs and theirs.localised_name or u.pollutant,
+      here and here.localised_name or "?"))
+  end
+  -- other mods' own scripts that don't run here
+  for _, c in ipairs(compat.NOTES) do
+    if has[c.faction] and script.active_mods[c.mod] then add("note", "enemies", L(c.note)) end
   end
 
   -- References to things that don't exist (any more)

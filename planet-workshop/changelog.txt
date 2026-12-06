@@ -1,4 +1,25 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.1.0
+Date: 2026-12-07
+  Features:
+    - Enemies from other mods (asked for by 8mobius8): the Enemies section is now a list. Add up to four kinds of
+      enemies to a planet, each with its own amount: biters, pentapods, demolishers, and the enemies your enemy mods
+      add (Zombie Horde, Frost and Explosive Biters, Fulgoran enemies, ERM's Zerg, Protoss and Red Army, Silba's
+      Replicators and others). Each comes with its own nests, worms and buildings, on its own side.
+    - Biters now include the nests other mods add to them (Armoured Biters' armoured nests, Toxic Biters, Arachnids,
+      5Dim's New Enemies, ERM's biters...). Before, only the vanilla nests were placed, and with ERM a biters planet
+      got no biters at all.
+    - Planet codes keep the list, and the mods it came from. Older versions of the mod still load new codes (with
+      biters, pentapods or demolishers in place of modded enemies).
+    - New designer checks: enemies drawn by another kind of pollution than the planet's (a planet has one, the kind
+      most of its enemies want), and notes on enemy mods whose own scripts only run on Nauvis or Fulgora.
+  Bugfixes:
+    - The game could not start with Bob's Enemies or 5Dim's New Enemies and any planet with biters ("behemoth-worm-
+      turret does not have an autoplace specification"). Anything another mod stops from being placed naturally (an
+      enemy, a tree, a rock, a decoration, a tile) is now left out of the planet, with a message at start.
+    - In a hand-made start area, a nest or worm from another enemy mod went back as a neutral building. It now goes
+      on its own side.
+---------------------------------------------------------------------------------------------------
 Version: 1.0.4
 Date: 2026-11-30
   Features:

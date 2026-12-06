@@ -1,6 +1,14 @@
--- Every lab that takes the first vanilla science pack also takes the planets' own packs (this runs last, so
--- labs added by other mods are included).
+-- Runs after the other mods' data-updates (and the data-final-fixes of mods that load before this one):
+-- the planets' enemies, labs for their packs, and fluid temperatures fitted to what other mods made of the fluids.
+local build = require("__planet-workshop__.prototypes.build")
 local report = data.raw["mod-data"]["planet-workshop-report"].data
+
+-- Enemies from every mod (found now, so nests other mods added or changed are there, and none that lost its
+-- autoplace is listed), and nothing on a planet that another mod has made impossible to place.
+build.finish_all(report)
+
+-- Every lab that takes the first vanilla science pack also takes the planets' own packs (labs added by other mods
+-- are included).
 
 local function contains(list, value)
   for _, v in ipairs(list) do

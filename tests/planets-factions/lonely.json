@@ -1,0 +1,9 @@
+{
+  "id": "lone0011",
+  "name": "Lonely",
+  "author": "Tester",
+  "terrain": {"shape": "continents", "liquid": "water", "ground": [{"tile": "sand-1", "share": 1}]},
+  "enemies": {"kind": "biters", "factions": [{"id": "force:pw-fake-lonely", "amount": 1}, {"id": "no_such_control", "amount": 1},
+    {"id": "demolishers", "amount": 1}, {"id": "force:pw-fake-lonely", "amount": 3}]},
+  "resources": [{"resource": "iron-ore"}]
+}

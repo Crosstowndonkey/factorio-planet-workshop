@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs the test suites headless in a throwaway folder (never touches ~/.factorio).
-# Usage: tools/run_tests.sh [suite ...]      suites: bridge terrain designer tinymap startarea roundtrip sameworld testplay startplanet homestead share examples fuzz monkey monkeyload saveload existing scenario codec added (roundtrip needs designer and startarea) (default: all)
+# Usage: tools/run_tests.sh [suite ...]      suites: bridge terrain designer tinymap startarea roundtrip sameworld testplay startplanet homestead share examples fuzz monkey monkeyload saveload existing scenario codec added factions (roundtrip needs designer and startarea) (default: all)
 # FACTORIO=/path/to/factorio overrides the game binary. KEEP=1 keeps the throwaway folder (its path is printed).
 # EXTRA_MODS="/path/a_1.0.0.zip /path/b ..." also loads those mods (zips or folders) in every suite - e.g. a player's
 # own mod set, to check Planet Workshop works alongside it. They are linked, never changed.
@@ -8,13 +8,14 @@ set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 FACTORIO="${FACTORIO:-/mnt/GamingSSD/SteamLibrary/steamapps/common/Factorio/bin/x64/factorio}"
 SUITES=("$@")
-[ ${#SUITES[@]} -eq 0 ] && SUITES=(bridge terrain designer tinymap startarea roundtrip sameworld testplay startplanet homestead share examples fuzz monkey monkeyload saveload existing scenario codec added)
+[ ${#SUITES[@]} -eq 0 ] && SUITES=(bridge terrain designer tinymap startarea roundtrip sameworld testplay startplanet homestead share examples fuzz monkey monkeyload saveload existing scenario codec added factions)
 WORK="$(mktemp -d)"
 if [ -n "$KEEP" ]; then echo "(work folder: $WORK)"; else trap 'rm -rf "$WORK"' EXIT; fi
 mkdir -p "$WORK/mods" "$WORK/write"
 ln -s "$ROOT/planet-workshop" "$WORK/mods/planet-workshop"
 ln -s "$ROOT/tests/pw-tests" "$WORK/mods/pw-tests"
 ln -s "$ROOT/tests/pw-setup" "$WORK/mods/pw-setup"
+ln -s "$ROOT/tests/pw-faction" "$WORK/mods/pw-faction"
 EXTRA_LIST=""
 for m in $EXTRA_MODS; do
   ln -s "$m" "$WORK/mods/$(basename "$m")"
@@ -30,11 +31,12 @@ python3 "$ROOT/tools/make_code.py" --each "$ROOT"/tests/planets/brimstone.json "
   "$ROOT"/tests/planets/bloom.json "$ROOT"/tests/planets/dustbowl.json "$ROOT"/tests/planets/pond.json \
   --extra "PW1:bm90IGEgcmVhbCBjb2Rl" --extra "PW9:AAAA" --lua "$WORK/test-codes.lua"
 
-mod_list() {  # mod_list <true|false: load the test codes> [true: the pw-setup mod too]
+mod_list() {  # mod_list <true|false: load the test codes> [true: the pw-setup mod too] [true: the pw-faction mod too]
   cat > "$WORK/mods/mod-list.json" <<JSON
 {"mods":[{"name":"base","enabled":true},{"name":"space-age","enabled":true},{"name":"quality","enabled":true},
 {"name":"elevated-rails","enabled":true},{"name":"recycler","enabled":true},{"name":"planet-workshop","enabled":true},
-{"name":"pw-tests","enabled":true},{"name":"pw-codes","enabled":$1},{"name":"pw-setup","enabled":${2:-false}}$EXTRA_LIST]}
+{"name":"pw-tests","enabled":true},{"name":"pw-codes","enabled":$1},{"name":"pw-setup","enabled":${2:-false}},
+{"name":"pw-faction","enabled":${3:-false}}$EXTRA_LIST]}
 JSON
 }
 printf '[path]\nread-data=__PATH__system-read-data__\nwrite-data=%s\n' "$WORK/write" > "$WORK/config.ini"
@@ -141,6 +143,13 @@ PY
     printf -- 'return "%s"\n' "$code" > "$WORK/mods/pw-codes/codes.lua"
     mod_list true
     run --create "$WORK/monkeyload.zip" > "$WORK/monkeyload-create.log" 2>&1 || { tail -30 "$WORK/monkeyload-create.log"; FAILED=1; continue; }
+  elif [ "$suite" = factions ]; then
+    # the fake enemy mod (tests/pw-faction) with the test planets and the faction planets
+    python3 "$ROOT/tools/make_code.py" --each "$ROOT"/tests/planets/verdant.json "$ROOT"/tests/planets/bloom.json \
+      "$ROOT"/tests/planets/cinder.json "$ROOT"/tests/planets-factions/horde.json "$ROOT"/tests/planets-factions/lonely.json \
+      --lua "$WORK/mods/pw-codes/codes.lua" > /dev/null
+    mod_list true false true
+    run --create "$WORK/factions.zip" > "$WORK/factions-create.log" 2>&1 || { tail -40 "$WORK/factions-create.log"; FAILED=1; continue; }
   elif [ "$suite" = added ]; then
     mod_list false   # make the save without any planet codes...
     run --create "$WORK/added.zip" > "$WORK/added-create.log" 2>&1 || { cat "$WORK/added-create.log"; exit 1; }

@@ -2,6 +2,7 @@
 -- lib/spec.lua), and each player's view (which planet, preview zoom and seed, open tab).
 
 local util = require("util")
+local factions = require("__planet-workshop__.lib.factions")
 
 local M = {}
 
@@ -60,7 +61,7 @@ M.DEFAULTS = {
     plants = {styles = {}, amount = 1},
     rocks = {styles = {}, amount = 1},
   },
-  enemies = {kind = "none", amount = 1},
+  enemies = {factions = {}}, -- {{id = faction id, amount = n}} (lib/factions.lua)
 }
 
 --- A blank planet; everything is chosen in the designer.
@@ -138,6 +139,18 @@ function M.tidy(d)
     end
   end
   fill(d, M.DEFAULTS)
+  -- enemies as one `kind` (designs from 1.0.x, and the tests' shortcut): that kind's faction
+  local e = d.enemies
+  if type(e) ~= "table" then
+    e = {}
+    d.enemies = e
+  end
+  if type(e.factions) ~= "table" then e.factions = {} end
+  if e.kind ~= nil then
+    local id = factions.KIND_IDS[e.kind]
+    e.factions = id and {{id = id, amount = type(e.amount) == "number" and e.amount or 1}} or {}
+    e.kind, e.amount = nil, nil
+  end
   d.ores = type(d.ores) == "table" and d.ores or {}
   d.resources = type(d.resources) == "table" and d.resources or {}
   d.recipes = type(d.recipes) == "table" and d.recipes or {}

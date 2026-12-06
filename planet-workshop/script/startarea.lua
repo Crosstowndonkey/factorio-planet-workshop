@@ -53,7 +53,9 @@ function M.snapshot(surface, radius)
         local info = {name = e.name, x = p.x, y = p.y}
         if e.type == "resource" then info.amount = e.amount end
         if e.type == "cliff" then info.orientation = e.cliff_orientation end
-        if e.type == "turret" or e.type == "unit-spawner" then info.enemy = e.force.name == "enemy" or nil end
+        if e.type == "turret" or e.type == "unit-spawner" then
+          info.enemy = (e.force.name ~= "neutral" and e.force.name ~= "player") or nil
+        end
         if e.supports_direction then info.dir = e.direction end
         if e.type == "tree" then info.color = e.tree_color_index end
         if e.type ~= "tree" and e.type ~= "cliff" then info.variation = e.graphics_variation end
@@ -149,7 +151,13 @@ function M.apply(surface, start, resolve)
     local name = resolve(a.name)
     local proto = name and prototypes.entity[name]
     if proto and KEPT[proto.type] then
-      local spec = {name = name, position = {a.x, a.y}, force = a.enemy and "enemy" or "neutral", amount = a.amount,
+      -- an enemy goes on its faction's force (the one its autoplace names: "zombie" for Zombie Horde's nests...)
+      local force = "neutral"
+      if a.enemy then
+        local auto = proto.autoplace_specification
+        force = auto and auto.force and game.forces[auto.force] and auto.force or "enemy"
+      end
+      local spec = {name = name, position = {a.x, a.y}, force = force, amount = a.amount,
         direction = a.dir, cliff_orientation = a.orientation, create_build_effect_smoke = false}
       if proto.type == "resource" then
         spec.amount = math.max(1, a.amount or 1000)

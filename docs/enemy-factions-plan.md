@@ -37,7 +37,7 @@ frequency/size 3). Vanilla biters for comparison: 844 nests, 641 worms.
 
 | Mod | Faction (control → force) | Generated on our planet | Works today (1.0.4)? | With this plan |
 |---|---|---|---|---|
-| **Zombie Horde - Faction** | `zombie_base` → `zombie` | 1068 zombie nests | no | yes: own faction (1.1.0). The `zombie` force already exists at game start (the game makes forces named in autoplace), so no setup is needed |
+| **Zombie Horde - Faction** | `zombie_base` → `zombie` | 1068 zombie nests | no | yes: own faction (1.1.0). The `zombie` force is made by the game when the first of its nests is generated (not at game start, as first thought: checked in the factions suite), so no setup is needed |
 | **Armoured Biters**, nest setting on | `enemy-base` → `enemy` | 285 armoured nests next to 531 vanilla ones | no (only vanilla nests are placed) | yes: Biters takes every nest on `enemy-base` (1.1.0) |
 | Armoured Biters, default | units in vanilla nests | - | yes | yes |
 | **Fulgoran enemies** | `electric_enemies` → `enemy` | 67 robot bases (34 flying, 33 walker) | no | yes, own faction. Vault guardian and resonance shards are scripts that only run on surfaces named "fulgora": they won't happen here (designer note) |
@@ -196,7 +196,18 @@ and count nests per faction, the same thing the probe does (1.1.1, "Count enemie
 3. **One real-game look** (with the developer's OK, real input): Zombie Horde + ERM Zerg in the designer: the list,
    the preview, test play attacks.
 
-## 7. Decided / still open
+## 7. Built (1.1.0, Dec 6)
+
+Built as planned, with these differences:
+- No problem line for the behemoth worm with Bob's / 5Dim: the factions are found in data-final-fixes, and an entity
+  without an autoplace is never part of one, so it isn't listed at all. The general safety net (anything a planet
+  lists that lost its autoplace is left out with "placement-removed") covers trees, rocks, decorations and tiles.
+- Planets are still built in data-updates, without enemies; `build.finish_all` (data-final-fixes) finds the factions
+  (stored in the "planet-workshop-factions" mod-data for the designer) and adds each planet's enemies.
+- Tests: the `factions` suite with the fake mod `tests/pw-faction`; real mods: `tools/compat/compat_enemies.sh`.
+- Also fixed: a modded nest in a hand-made start area went back on the neutral force.
+
+## 8. Decided / still open
 
 **Decided (Dec 6):** several factions per planet (up to 4); a missing faction mod = left out with a problem line;
 territory pickers in 1.1.1; Claude may download portal mods for this work (into ~/.cache/planet-workshop-compat, never

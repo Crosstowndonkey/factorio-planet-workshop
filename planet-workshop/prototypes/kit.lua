@@ -39,6 +39,20 @@ local function entity_exists(name)
 end
 M.entity_exists = entity_exists
 
+-- Prototype types that have an autoplace but aren't entities.
+local NOT_ENTITIES = {tile = true, ["optimized-decorative"] = true, ["legacy-decorative"] = true}
+
+--- True if an entity of that name, of any type, exists and can be autoplaced (another mod may have taken its autoplace
+--- away; Factorio refuses to start with such an entity in a planet's map settings).
+function M.autoplaced_entity(name)
+  local proto = entity_exists(name)
+  if proto then return proto.autoplace ~= nil end
+  for ptype, protos in pairs(data.raw) do
+    if not NOT_ENTITIES[ptype] and type(protos[name]) == "table" and protos[name].autoplace ~= nil then return true end
+  end
+  return false
+end
+
 --- How many of a plant/rock style's entities exist and can be autoplaced in this game.
 function M.style_entities(kind, style)
   local list = {}
@@ -207,7 +221,8 @@ function M.planet_decoratives(planet_name)
   local planet = data.raw.planet[planet_name]
   local settings = planet and planet.map_gen_settings and planet.map_gen_settings.autoplace_settings
   for name in pairs(settings and settings.decorative and settings.decorative.settings or {}) do
-    if data.raw["optimized-decorative"] and data.raw["optimized-decorative"][name] then list[#list + 1] = name end
+    local d = data.raw["optimized-decorative"] and data.raw["optimized-decorative"][name]
+    if d and d.autoplace then list[#list + 1] = name end
   end
   table.sort(list)
   return list

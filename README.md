@@ -37,7 +37,7 @@ default, and `tests/planets/brimstone.json` for a full example):
 | `space` | `from` (the planet the route starts at), `length` (km), star-map `distance` / `orientation` / `magnitude`, `asteroids` (a Space Age route's mix) |
 | `physics` | `gravity`, `pressure`, `magnetic_field`, `solar_power`, `day_length` (minutes), `freezing`, `lightning` |
 | `terrain` | `shape` (lakes / big-lakes / island / archipelago / continents), `liquid` (water / lava / oil / ammonia / slime / none) and `liquid_amount`, `ground` (`{tile, share}` list) and `patch_size`, `cliffs` (`style`, `amount`), `plants` and `rocks` (`styles` list, `amount`), `decorations` |
-| `enemies` | `kind` (none / biters / pentapods / demolishers) and `amount` |
+| `enemies` | `factions`: up to 4 `{id, amount}`; an id is an enemy autoplace control (`enemy-base` = biters, `gleba_enemy_base` = pentapods, a mod's own like `zombie_base`), `force:<name>` for nests without a control, or `demolishers`. Codes also carry `kind` (none / biters / pentapods / demolishers) and `amount`, the closest single choice, which is all that codes from 1.0.x have and all that versions before 1.1 read |
 | `ores` | the planet's own ores and fluids: `key`, `kind` (solid / fluid), `name`, `tint`, `base` (vanilla ore or well to look like), `mining_time`, `stack_size` |
 | `resources` | what generates: `resource` (a resource or `@ore:<key>`), `frequency`, `size`, `richness`, `starting` (solids default to a patch near the landing spot) |
 | `science` | its science pack: `name`, `tint`, `base` (pack to look like), `ingredients`, `count`, `time`, `category`, `only_here`, `spoil_minutes` |
@@ -54,6 +54,15 @@ modded fluids with a `max_temperature`). A result temperature outside its fluid'
 of it (Factorio refuses to start otherwise) and reported; a missing one is the fluid's normal temperature. A missing
 ingredient limit means no limit. The range used is the one a fluid has after the other mods' changes (this is done in
 data-final-fixes); a mod whose own data-final-fixes runs later and narrows a range can still stop the game loading.
+
+Enemies come from every mod: a faction is every entity, of any type, whose autoplace puts it on a force other than
+neutral or player, grouped by its autoplace control (lib/factions.lua). So Biters are every nest and worm on
+`enemy-base` (vanilla, and Armoured Biters', Toxic Biters', 5Dim's...), and a mod with its own control is a faction
+of its own. Entities whose probability is a literal `0` (placed by script, like Bob's and ERM's) are left out. The
+factions are found, and the planets' enemies added, in data-final-fixes, after the other mods have changed theirs;
+anything a planet lists that has lost its autoplace by then is left out with a problem line (Factorio refuses to
+start otherwise). A mod whose own data-final-fixes runs later and takes an autoplace away can still stop the game
+loading. A planet has one pollution type: the one most of its factions' nests absorb.
 
 ## The Planet Designer
 
@@ -114,7 +123,7 @@ choices live in `lib/catalog.lua`.
 
 ## Developing
 
-- `tools/run_tests.sh [bridge terrain designer tinymap startarea roundtrip sameworld testplay startplanet share scenario codec added]` runs the headless test suites in a throwaway folder (never
+- `tools/run_tests.sh [bridge terrain designer tinymap startarea roundtrip sameworld testplay startplanet share scenario codec added factions]` runs the headless test suites in a throwaway folder (never
   `~/.factorio`). `KEEP=1` keeps the folder for reading logs. `EXTRA_MODS="/path/a_1.0.0.zip /path/b ..."` also
   loads other mods in every suite (linked, never changed), to check Planet Workshop alongside a player's mod set -
   1.0.3 was checked with Muluna, PlanetsLib, Alien Biomes graphics, Visible Planets and Cargo Cannon.
@@ -155,6 +164,15 @@ choices live in `lib/catalog.lua`.
   - **codec**: codes made in game with `helpers.encode_string` read back by the mod's decoder; a 1.5 MB planet;
     428 damaged or cut codes that must fail politely; JSON edge cases.
   - **added**: the codes added to a save that was made without them.
+  - **factions**: with `tests/pw-faction`, a fake enemy mod (its own control and force, a nest drawn by spores, a
+    worm, a lightning-attractor "core", a nest placed only by script, a nest on the biters' control, a nest with no
+    control; it takes the autoplace away from the behemoth worm, a tree and a decoration after Planet Workshop built
+    its planets): the factions found, planets with several factions and a missing one, each faction on its own
+    force, nothing without an autoplace listed, and the designer's Enemies list, codes old and new, checks, preview,
+    test play and start areas.
+- `tools/compat/compat_enemies.sh [label ...]` loads Planet Workshop with each real enemy mod from the portal (Zombie
+  Horde, ERM, Bob's, 5Dim...) and a planet using its faction, and prints whether the game loads and what generates.
+  It needs the mods downloaded first (`tools/compat/README.md`); run it before each release.
 - `tools/mp_test.sh` (needs a desktop): a headless server and a real client run the designer together; passes if
   neither desyncs.
 - `tools/make_code.py planet.json` makes a code from a planet JSON file (`--decode CODE` shows what's inside one).

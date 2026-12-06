@@ -1,0 +1,13 @@
+{
+  "id": "hord0010",
+  "name": "Horde",
+  "author": "Tester",
+  "terrain": {
+    "shape": "continents",
+    "liquid": "water",
+    "ground": [{"tile": "grass-1", "share": 1}, {"tile": "dirt-4", "share": 1}],
+    "plants": {"styles": ["forest"], "amount": 1}
+  },
+  "enemies": {"factions": [{"id": "pw-fake-enemy-base", "amount": 2}, {"id": "enemy-base", "amount": 3}]},
+  "resources": [{"resource": "iron-ore"}, {"resource": "copper-ore"}]
+}

@@ -11,6 +11,8 @@ local codes = require("__planet-workshop__.lib.codes")
 local state = require("__planet-workshop__.script.designer.state")
 local preview = require("__planet-workshop__.script.designer.preview")
 local W = require("__planet-workshop__.script.designer.widgets")
+local enemies = require("__planet-workshop__.script.designer.enemies")
+local factions = require("__planet-workshop__.lib.factions")
 
 local M = {}
 local L = W.L
@@ -75,6 +77,7 @@ function M.required_mods(design)
     for _, name in ipairs(st.palette or {}) do use("tile", name) end
     for _, a in ipairs(st.add or {}) do use("entity", a.name) end
   end
+  for mod, version in pairs(enemies.required_mods(design.enemies and design.enemies.factions)) do found[mod] = version end
   return found
 end
 
@@ -136,6 +139,9 @@ end
 --- A planet as it goes into a code: the designer's own fields out, the other mods it uses in.
 function M.for_code(design)
   local copy = stripped(design)
+  -- enemies: the factions, plus the closest single choice for versions before 1.1 (which read only that)
+  local list = copy.enemies and copy.enemies.factions or {}
+  copy.enemies = {factions = list, kind = factions.closest_kind(list), amount = list[1] and list[1].amount or 1}
   copy.mods = M.required_mods(copy)
   if next(copy.mods) == nil then copy.mods = nil end
   if copy.credits and #copy.credits == 0 then copy.credits = nil end
@@ -327,7 +333,13 @@ function M.picture(player)
     if #res > 12 then break end
   end
   if #res > 1 then fact({"planet-workshop-designer.tab-resources"}, res) end
-  fact({"planet-workshop-designer.enemy-kind"}, {"planet-workshop-designer.enemies-" .. p.enemies.kind})
+  local foes = {""}
+  for _, entry in ipairs(p.enemies.factions) do
+    local info = enemies.describe(entry.id)
+    if #foes > 1 then foes[#foes + 1] = ", " end
+    foes[#foes + 1] = info and info.name or entry.id
+  end
+  fact({"planet-workshop-designer.enemy-kind"}, #foes > 1 and foes or {"planet-workshop-designer.enemies-none"})
   fact({"planet-workshop-designer.gravity"}, {"planet-workshop-designer.unit-gravity", tostring(p.physics.gravity)})
   fact({"planet-workshop-designer.day-length"}, {"planet-workshop-designer.unit-minutes", tostring(p.physics.day_length)})
   local own = {}

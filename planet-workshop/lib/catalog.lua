@@ -56,25 +56,12 @@ M.ROCKS = {
   stromatolites = {"iron-stromatolite", "copper-stromatolite"},
 }
 
---- Enemies: what spawns, the map-gen control behind it, and what kind of pollution draws attacks.
+--- Enemies (the old single choice, still read from codes made by 1.0.x): each is now a faction (lib/factions.lua).
+--- Nests and worms are found by their autoplace control; demolishers guard territories instead.
 M.ENEMIES = {
   none = {},
-  biters = {
-    entities = {"biter-spawner", "spitter-spawner", "small-worm-turret", "medium-worm-turret", "big-worm-turret",
-      "behemoth-worm-turret"},
-    control = "enemy-base", pollutant = "pollution",
-  },
-  pentapods = {
-    entities = {"gleba-spawner", "gleba-spawner-small"},
-    -- the nests' own control, plus the biters' one, which the shared nest noise (enemy_base_probability) reads
-    control = "gleba_enemy_base", controls = {"enemy-base"}, pollutant = "spores",
-    -- Gleba's own nest rules need Gleba's terrain masks, so other planets use the same nest noise as biters
-    -- (Gleba's 0.02 cap left only 0-5 nests where biters got 180-370; measured)
-    expressions = {
-      ["gleba-spawner"] = "enemy_autoplace_base(0, 8) * (distance > 400)",
-      ["gleba-spawner-small"] = "enemy_autoplace_base(0, 9) * (distance > 300)",
-    },
-  },
+  biters = {},
+  pentapods = {},
   demolishers = {territory = {"small-demolisher", "medium-demolisher", "big-demolisher"}},
 }
 

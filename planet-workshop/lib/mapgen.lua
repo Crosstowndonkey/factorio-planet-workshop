@@ -7,7 +7,10 @@
 --   L.tile_home(name)            -> the vanilla planet a natural tile comes from, or nil
 --   L.reference_colors           -> {planet = {r, g, b}} (see prototypes/kit.lua)
 --   L.resource(name)             -> {fluid = bool, autoplace = bool} or nil
---   L.entity(name)               -> true if an autoplaceable entity of that name exists
+--   L.entity(name)               -> true if an entity of that name exists AND can be autoplaced (another mod may
+--                                   have taken its autoplace away: listing it anyway stops the game from loading)
+--   L.segmented(name)            -> true if that segmented unit (a demolisher) exists
+--   L.factions()                 -> the enemy factions in this game: {[id] = faction} (lib/factions.lua)
 --   L.cliff(name)                -> true if that cliff exists
 --   L.decoratives(planet)        -> the decoratives a vanilla planet places (that exist)
 --   L.pollutant(name)            -> true if that airborne pollutant exists
@@ -17,11 +20,13 @@
 
 local catalog = require("__planet-workshop__.lib.catalog")
 local kit = require("__planet-workshop__.lib.kit")
+local factions = require("__planet-workshop__.lib.factions")
 
 local M = {}
 
---- Returns {mgs = MapGenSettings, picture, sky, starting = {{entity, fluid, richness}}, pollutant, territory}.
-function M.build(p, L, problem)
+--- Returns {mgs = MapGenSettings, picture, sky, starting = {{entity, fluid, richness}}, pollutant, territory,
+--- unattracted}. `opts.no_enemies`: leave the enemies out (see M.enemies).
+function M.build(p, L, problem, opts)
   local t = p.terrain
   local mgs = {
     property_expression_names = {},
@@ -160,38 +165,8 @@ function M.build(p, L, problem)
     end
   end
 
-  -- Enemies
-  local enemy = catalog.ENEMIES[p.enemies.kind]
-  out.pollutant = enemy.pollutant and L.pollutant(enemy.pollutant) and enemy.pollutant or nil
-  for _, name in ipairs(enemy.entities or {}) do
-    if L.entity(name) then entities[name] = {} else problem("missing", name, "enemies") end
-  end
-  for _, control in ipairs{enemy.control, table.unpack(enemy.controls or {})} do
-    controls[control] = {frequency = p.enemies.amount, size = p.enemies.amount, richness = 1}
-  end
-  if p.enemies.kind == "pentapods" then
-    if entities["gleba-spawner"] then props["entity:gleba-spawner:probability"] = kit.X .. "gleba_spawner" end
-    if entities["gleba-spawner-small"] then
-      props["entity:gleba-spawner-small:probability"] = kit.X .. "gleba_spawner_small"
-    end
-  end
-  if enemy.territory then
-    local units = {}
-    for _, name in ipairs(enemy.territory) do
-      if L.entity(name) then units[#units + 1] = name end
-    end
-    if #units > 0 then
-      out.territory = {
-        units = units,
-        territory_index_expression = kit.territory_expression(kit.territory_index(p.enemies.amount)),
-        territory_variation_expression = "demolisher_variation_expression",
-        minimum_territory_size = 10,
-      }
-      mgs.territory_settings = out.territory
-    else
-      problem("missing", "demolishers", "enemies")
-    end
-  end
+  -- Enemies (the loader adds them later, in data-final-fixes, once every mod has added and changed its enemies)
+  if not (opts and opts.no_enemies) then M.enemies(p, L, problem, out) end
 
   -- Resources: each takes the next free slot of its kind
   local used, seen = {}, {}
@@ -238,6 +213,79 @@ function M.build(p, L, problem)
     end
   end
 
+  return out
+end
+
+--- The planet's enemies, added to `out.mgs`: each faction's nests, worms and other buildings, and its control at the
+--- faction's amount (frequency and size; richness 1, which AI mods like Rampant need above 0 to find the planet).
+--- Demolishers get territories. A planet has one pollution type: the one most of its factions' nests absorb (the
+--- first faction's on a tie); factions drawn by another kind are listed in `out.unattracted` (designer warning).
+--- Sets out.pollutant, out.territory, out.unattracted.
+function M.enemies(p, L, problem, out)
+  local mgs = out.mgs
+  local props, controls = mgs.property_expression_names, mgs.autoplace_controls
+  local entities = mgs.autoplace_settings.entity.settings
+  local known = L.factions()
+  local votes, first_of, found = {}, {}, {}
+  for i, entry in ipairs(p.enemies.factions) do
+    local amount = entry.amount
+    if entry.id == factions.DEMOLISHERS then
+      local units = {}
+      for _, name in ipairs(catalog.ENEMIES.demolishers.territory) do
+        if L.segmented(name) then units[#units + 1] = name end
+      end
+      if #units > 0 then
+        out.territory = {
+          units = units,
+          territory_index_expression = kit.territory_expression(kit.territory_index(amount)),
+          territory_variation_expression = "demolisher_variation_expression",
+          minimum_territory_size = 10,
+        }
+        mgs.territory_settings = out.territory
+      else
+        problem("missing", "demolishers", "enemies")
+      end
+    else
+      local f = known[entry.id]
+      local placed = 0
+      for _, group in ipairs(f and {f.nests, f.worms, f.others} or {}) do
+        for _, name in ipairs(group) do
+          if L.entity(name) then
+            entities[name] = {}
+            placed = placed + 1
+          end
+        end
+      end
+      if placed == 0 then
+        problem("faction-missing", entry.id)
+      else
+        if f.control then controls[f.control] = {frequency = amount, size = amount, richness = 1} end
+        if entry.id == factions.PENTAPODS then
+          -- Gleba's own nest rules need Gleba's terrain masks, so other planets use the same nest noise as biters
+          -- (enemy_autoplace_base reads the biters' control: biters on the same planet keep their own amount)
+          controls[factions.BITERS] = controls[factions.BITERS] or {frequency = amount, size = amount, richness = 1}
+          if entities["gleba-spawner"] then props["entity:gleba-spawner:probability"] = kit.X .. "gleba_spawner" end
+          if entities["gleba-spawner-small"] then
+            props["entity:gleba-spawner-small:probability"] = kit.X .. "gleba_spawner_small"
+          end
+        end
+        if f.pollutant and L.pollutant(f.pollutant) then
+          votes[f.pollutant] = (votes[f.pollutant] or 0) + 1
+          first_of[f.pollutant] = first_of[f.pollutant] or i
+          found[#found + 1] = f
+        end
+      end
+    end
+  end
+  local best
+  for pollutant, n in pairs(votes) do
+    if not best or n > votes[best] or (n == votes[best] and first_of[pollutant] < first_of[best]) then best = pollutant end
+  end
+  out.pollutant = best
+  out.unattracted = {}
+  for _, f in ipairs(found) do
+    if f.pollutant ~= best then out.unattracted[#out.unattracted + 1] = {id = f.id, pollutant = f.pollutant} end
+  end
   return out
 end
 
