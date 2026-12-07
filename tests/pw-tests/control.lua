@@ -2085,6 +2085,41 @@ local function test_factions()
   R("designer_set", P, "enemies.kind", "demolishers")
   check("a design's old kind becomes a faction", #R("designer_designs")[#designs].enemies.factions == 1 and
     R("designer_designs")[#designs].enemies.factions[1].id == "demolishers")
+  -- more than four factions: four are kept, and one line says why (not a "broken part" line per extra faction)
+  local many_problems = {}
+  local many = spec.normalize({id = "many0001", name = "Many", enemies = {factions = {{id = "a"}, {id = "b"}, {id = "b"},
+    {id = "c"}, {id = "d"}, {id = "e"}, {id = "f"}}}}, many_problems)
+  local too_many, broken = 0, 0
+  for _, pr in ipairs(many_problems) do
+    if pr[1] == "planet-workshop-problem.too-many-enemies" then too_many = too_many + 1 end
+    if pr[1] == "planet-workshop-problem.bad-entry" then broken = broken + 1 end
+  end
+  check("more than four factions: the first four kept, one too-many line", many and #many.enemies.factions == 4 and
+    many.enemies.factions[4].id == "d" and too_many == 1 and broken == 0, serpent.line(many_problems))
+  -- a design saved by 1.0.x (enemies as one kind), ticked in the Share window without being opened first
+  R("designer_put_raw", {id = "raw00001", name = "Raw", author = player.name, enemies = {kind = "biters", amount = 2}})
+  R("designer_do", P, "get-code")
+  local raw_box = find(player.gui.screen.pw_designer_code, function(t) return t.pw == "share-pick" and t.id == "raw00001" end)
+  raw_box.state = true
+  R("designer_event", "on_gui_checked_state_changed", {element = raw_box, player_index = P})
+  local raw_code = codes.decode_body(player.gui.screen.pw_designer_code.code.text:sub(5))
+  local raw_read
+  for _, pl in ipairs(raw_code and raw_code.planets or {}) do if pl.id == "raw00001" then raw_read = pl end end
+  check("an old design ticked in Share keeps its enemies in the code", raw_read and raw_read.enemies.factions and
+    #raw_read.enemies.factions == 1 and raw_read.enemies.factions[1].id == "enemy-base" and
+    raw_read.enemies.factions[1].amount == 2, serpent.line(raw_read and raw_read.enemies))
+  raw_box = find(player.gui.screen.pw_designer_code, function(t) return t.pw == "share-pick" and t.id == "raw00001" end)
+  raw_box.state = false
+  R("designer_event", "on_gui_checked_state_changed", {element = raw_box, player_index = P})
+  R("designer_do", P, "close", {window = "pw_designer_code"})
+  -- and a mod update turns every saved design into the new shape
+  R("designer_put_raw", {id = "raw00002", name = "Raw 2", author = player.name, enemies = {kind = "pentapods", amount = 3}})
+  R("designer_event", "on_configuration_changed", {})
+  local all_designs = R("designer_designs")
+  local raw2 = all_designs[#all_designs]
+  check("a mod update converts old designs' enemies", raw2.id == "raw00002" and raw2.enemies.kind == nil and
+    #raw2.enemies.factions == 1 and raw2.enemies.factions[1].id == "gleba_enemy_base" and raw2.enemies.factions[1].amount == 3,
+    serpent.line(raw2.enemies))
   -- a faction that isn't in this game: the window still builds, the checks say so
   R("designer_set", P, "enemies.factions", {{id = "no_such_control", amount = 1}})
   R("designer_tab", P, "enemies")

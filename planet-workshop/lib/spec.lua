@@ -253,16 +253,21 @@ function M.normalize(raw, problems)
   local enemies = type(raw.enemies) == "table" and raw.enemies or {}
   local chosen = {}
   if type(enemies.factions) == "table" then
-    local seen = {}
+    local seen, extra = {}, false
     for _, f in ipairs(list(enemies.factions)) do
       local id = type(f) == "table" and factions.valid_id(f.id)
-      if id and not seen[id] and #chosen < factions.MAX then
-        seen[id] = true
-        chosen[#chosen + 1] = {id = id, amount = number(f.amount, 1 / 6, 6, 1)}
-      elseif not (id and seen[id]) then
+      if not id then
         problem(problems, "bad-entry", "enemies")
+      elseif not seen[id] then
+        seen[id] = true
+        if #chosen < factions.MAX then
+          chosen[#chosen + 1] = {id = id, amount = number(f.amount, 1 / 6, 6, 1)}
+        else
+          extra = true
+        end
       end
     end
+    if extra then problem(problems, "too-many-enemies", factions.MAX) end
   else
     local kind = catalog.ENEMIES[enemies.kind] and enemies.kind or "none"
     if kind ~= "none" then chosen[1] = {id = factions.KIND_IDS[kind], amount = number(enemies.amount, 1 / 6, 6, 1)} end

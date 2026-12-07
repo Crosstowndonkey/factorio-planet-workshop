@@ -161,7 +161,7 @@ function M.chosen(player)
   local design, ps = state.current(player)
   local list = {}
   for _, d in ipairs(storage.designer.designs) do
-    if d == design or (ps.share and ps.share[d.id]) then list[#list + 1] = d end
+    if d == design or (ps.share and ps.share[d.id]) then list[#list + 1] = state.tidy(d) end -- (older designs, too)
   end
   return list
 end

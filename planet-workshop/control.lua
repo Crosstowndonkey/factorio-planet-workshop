@@ -33,6 +33,7 @@ end)
 script.on_configuration_changed(function()
   tell_problems(game)
   startplanet.on_configuration_changed()
+  designer.on_configuration_changed()
 end)
 
 script.on_event(defines.events.on_surface_created, starting.on_surface_created)

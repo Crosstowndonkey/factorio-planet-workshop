@@ -616,6 +616,13 @@ function M.on_display_changed(event)
   if player and player.gui.screen[gui.ROOT] and not ps.testing and not ps.editing then gui.build(player) end
 end
 
+--- After a mod update: every saved design in the shape this version edits (designs from 1.0.x keep their enemies as
+--- one `kind`, and a planet ticked in the Share window may go into a code without being opened first).
+function M.on_configuration_changed()
+  if not storage.designer then return end
+  for _, d in ipairs(storage.designer.designs or {}) do state.tidy(d) end
+end
+
 function M.on_player_created(event)
   if state.active() then M.setup_player(game.get_player(event.player_index)) end
 end
@@ -639,6 +646,8 @@ M.remote = {
     return codes.encode({share.for_code(state.current(game.get_player(player_index)))})
   end,
   designer_designs = function() return storage.designer and storage.designer.designs end,
+  -- adds a design exactly as given (not tidied), like one saved by an older version
+  designer_put_raw = function(design) table.insert(storage.designer.designs, design) end,
   designer_tab = function(player_index, section) -- a section name, or its number in the sidebar
     state.player(player_index).section = type(section) == "number" and gui.SECTIONS[section] or section
     gui.build(game.get_player(player_index))

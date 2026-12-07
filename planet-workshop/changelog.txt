@@ -1,4 +1,13 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.1.1
+Date: 2026-12-07
+  Bugfixes:
+    - In a Planet Designer game saved before 1.1.0, a planet ticked in the Share window without being opened first
+      went into the code with no enemies. Saved designs are now updated when the mod is, and every ticked planet is
+      checked before it goes into a code.
+    - A code with more than four kinds of enemies on a planet now says so in one line, instead of a "broken part"
+      line for each extra one.
+---------------------------------------------------------------------------------------------------
 Version: 1.1.0
 Date: 2026-12-07
   Features:
