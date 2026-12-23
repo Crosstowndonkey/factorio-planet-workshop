@@ -1310,6 +1310,64 @@ local function test_share()
   local n = R("designer_import", P, code)
   check("importing the pack brings all three (as updates of the same planets)", n == 3 and #R("designer_designs") == before, n)
 
+  -- loading a code again never throws away work: a planet changed since then is kept as a copy
+  local function named(name)
+    local out = {}
+    for _, d in ipairs(R("designer_designs")) do if d.name == name then out[#out + 1] = d end end
+    return out
+  end
+  local function pick(name)
+    for i, d in ipairs(R("designer_designs")) do
+      if d.name == name then
+        local list = find(root(player), function(t) return t.pw == "select-design" end)
+        list.selected_index = i
+        R("designer_event", "on_gui_selection_state_changed", {element = list, player_index = P})
+        return
+      end
+    end
+  end
+  R("designer_do", P, "examples")
+  local total = #R("designer_designs")
+  R("designer_do", P, "examples")
+  check("the Examples button twice: still one of each", #R("designer_designs") == total, #R("designer_designs") .. " / " .. total)
+  pick("Emberfall")
+  R("designer_set", P, "physics.gravity", 4)
+  R("designer_do", P, "examples")
+  local fresh, kept = named("Emberfall")[1], named("Emberfall (changed)")[1]
+  check("... after changing one: the changed planet is kept, as a remix", kept and kept.physics.gravity == 4 and
+    kept.id ~= fresh.id and kept.author == player.name and kept.credits and kept.credits[#kept.credits].name == "Emberfall",
+    kept and serpent.line({kept.id, kept.author, kept.credits}))
+  check("... beside a fresh one", fresh and fresh.physics.gravity ~= 4 and #R("designer_designs") == total + 1,
+    fresh and fresh.physics.gravity)
+  pick("Mine")
+  local my_code = R("designer_code", P)
+  R("designer_set", P, "physics.gravity", 7)
+  R("designer_import", P, my_code)
+  local mine_kept = named("Mine (changed)")[1]
+  check("an older code of your own planet doesn't replace your changes either", mine_kept and mine_kept.physics.gravity == 7 and
+    (mine_kept.author or "") == player.name and #(mine_kept.credits or {}) == 0, mine_kept and serpent.line(mine_kept.credits))
+
+  -- deleting a planet while someone else (player 2) is looking at another one: they stay on theirs
+  local function delete_first(their_current)
+    R("designer_set_player", 2, {current = their_current})
+    local theirs = R("designer_designs")[their_current].id
+    R("designer_set_player", P, {current = 1})
+    R("designer_do", P, "delete")
+    R("designer_do", P, "delete")
+    local now = R("designer_designs")[R("designer_player", 2).current]
+    return now and now.id == theirs, now and now.name
+  end
+  R("designer_do", P, "new")
+  local stays, name = delete_first(3)
+  check("deleting a planet leaves another player on the one they were changing", stays, name)
+  local many = #R("designer_designs")
+  R("designer_set_player", 2, {current = 1, editing = {tick = 1}})
+  R("designer_set_player", P, {current = 1})
+  R("designer_do", P, "delete")
+  R("designer_do", P, "delete")
+  check("a planet someone is editing or test playing can't be deleted", #R("designer_designs") == many, #R("designer_designs"))
+  R("designer_set_player", 2, {current = 1, editing = false})
+
   -- a copy of someone else's planet is a remix
   for i, d in ipairs(R("designer_designs")) do
     if d.id == "verd0005" then
@@ -1793,6 +1851,19 @@ local function test_roundtrip()
     if ss.count_entities_filtered{name = r.name, position = {r.x, r.y}, radius = 0.01} > 0 then left = left + 1 end
   end
   check("everything taken away is gone", left == 0, left .. "/" .. #start.start.remove)
+
+  -- the planet's surface is deleted (a mod or the editor does it) and made again: the start area must come back,
+  -- although the game gives the new surface the old one's number
+  local old_index = ss.index
+  game.delete_surface(ss)
+  return 5, function()
+    local again = game.planets[start.planet].create_surface()
+    info("surface number " .. old_index .. ", made again as " .. again.index)
+    check("a planet made again keeps the start area's seed", again.map_gen_settings.seed == start.start.seed, again.map_gen_settings.seed)
+    check("... and has its water and ore", again.get_tile(12, 12).name == "water" and
+      again.count_entities_filtered{name = start.planet .. "-ore-ore1", area = {{-20, 5}, {-16, 9}}} == 16,
+      again.get_tile(12, 12).name)
+  end
 end
 
 -- added -----------------------------------------------------------------------------------------------------
@@ -1882,6 +1953,16 @@ local function test_codec()
   for _, junk in ipairs{"", "A", "AAAA", string.rep("/", 1000), "!!!!", helpers.encode_string("not json at all")} do
     local ok, res, msg = pcall(codes.decode_body, junk)
     check("junk is refused politely: " .. junk:sub(1, 12), ok and res == nil and type(msg) == "string", msg)
+  end
+
+  -- long names are cut between letters, never through one (Ж is two bytes, 火 three, 🌋 four)
+  for _, letter in ipairs{"Ж", "火", "🌋"} do
+    for lead = 0, 3 do
+      local p = spec.normalize({id = "long0001", name = string.rep("x", lead) .. string.rep(letter, 40)}, {})
+      local rest = p.name:sub(lead + 1)
+      check("a long name in " .. letter .. " is cut cleanly (" .. lead .. ")", #p.name <= 40 and #rest > 30 and
+        rest == string.rep(letter, #rest / #letter), #p.name .. " bytes")
+    end
   end
 
   -- The JSON reader

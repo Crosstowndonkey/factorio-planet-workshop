@@ -52,7 +52,11 @@ local function text(value, max, default)
   if type(value) ~= "string" then return default end
   value = value:gsub("[%c]", " "):gsub("^%s+", ""):gsub("%s+$", "")
   if value == "" then return default end
-  if #value > max then value = value:sub(1, max) end
+  if #value > max then
+    -- never cut through a letter: outside plain English a letter is 2 to 4 bytes, and all but its first are 128-191
+    while max > 0 and (value:byte(max + 1) or 0) >= 128 and value:byte(max + 1) < 192 do max = max - 1 end
+    value = value:sub(1, max):gsub("%s+$", "")
+  end
   return value
 end
 

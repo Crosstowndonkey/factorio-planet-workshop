@@ -81,7 +81,8 @@ planet's surface properties on the preview (`LuaSurface.set_property`) and gives
 **Sharing** (`script/designer/share.lua`): codes come from `share.for_code` (designer-only fields, which start
 with `_`, are left out; `mods` = the mods that created what the planet uses, from `prototypes.get_history`). An
 import keeps `_original`; if the planet is changed and shared by someone else, it becomes their remix (new id,
-author, `credits`). The share picture is `game.take_screenshot` of the preview with a card drawn by `rendering`
+author, `credits`). Importing a planet that is already there replaces it, unless it was changed here: then the changed
+one is kept beside it as "<name> (changed)" with its own id. The share picture is `game.take_screenshot` of the preview with a card drawn by `rendering`
 for 3 ticks (sprites draw under rectangles, so the planet's picture is rich text in a text object).
 
 **Starting planet** (`script/startplanet.lua`): at `on_init` of a new freeplay game (tick 0) the planet's surface
@@ -144,7 +145,8 @@ choices live in `lib/catalog.lua`.
     are identical.
   - **share**: remixes (unchanged imports stay the original; changed ones get their own id and credit), Copy of
     someone else's planet, a three-planet pack, the mods a code lists, a missing mod in Checks, the picture
-    call, and the author in the planet's description. (bridge also checks a missing mod is reported.)
+    call, and the author in the planet's description. Importing over a changed planet keeps the changed one; deleting
+    a planet leaves another player on theirs. (bridge also checks a missing mod is reported.)
   - **homestead**: a new game on a starting planet with the biggest start area (a lake on the landing spot, ore
     fields, a ring road): everything there, and the player, crash site and respawns on dry land.
   - **fuzz**: 60 random planets, half broken in every way (`tools/fuzz_planets.py`; `FUZZ_SEED`, `FUZZ_COUNT`):

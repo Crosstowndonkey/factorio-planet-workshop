@@ -32,11 +32,13 @@ end)
 
 script.on_configuration_changed(function()
   tell_problems(game)
+  starting.on_configuration_changed()
   startplanet.on_configuration_changed()
   designer.on_configuration_changed()
 end)
 
 script.on_event(defines.events.on_surface_created, starting.on_surface_created)
+script.on_event(defines.events.on_surface_deleted, starting.on_surface_deleted)
 script.on_event(defines.events.on_tick, designer.on_tick)
 script.on_event(defines.events.on_player_died, function(event)
   startplanet.on_player_died(event)

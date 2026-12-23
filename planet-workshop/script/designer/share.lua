@@ -110,6 +110,11 @@ local function same(a, b)
   return true
 end
 
+--- True if both hold the same planet (whatever the designer keeps beside it).
+function M.same_planet(a, b)
+  return same(stripped(a), stripped(b))
+end
+
 --- Remembers how an imported planet came, so changing it later makes a remix.
 function M.mark_imported(design)
   design._original = stripped(design)

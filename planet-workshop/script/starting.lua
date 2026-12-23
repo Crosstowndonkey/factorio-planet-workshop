@@ -133,6 +133,18 @@ function M.resolver(planet_id)
   end
 end
 
+--- A deleted surface's number can be given to a new one, which then needs its own setting up.
+function M.on_surface_deleted(event)
+  if storage.started then storage.started[event.surface_index] = nil end
+end
+
+--- Saves from before 1.1.2 can still hold numbers of surfaces deleted long ago.
+function M.on_configuration_changed()
+  for index in pairs(storage.started or {}) do
+    if not game.get_surface(index) then storage.started[index] = nil end
+  end
+end
+
 function M.on_surface_created(event)
   local surface = game.surfaces[event.surface_index]
   local planet = surface and surface.planet

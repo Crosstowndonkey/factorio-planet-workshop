@@ -107,10 +107,30 @@ end
 
 function ACTIONS.delete(player, ps)
   if ps.confirm_delete and game.tick - ps.confirm_delete <= 600 then
-    table.remove(storage.designer.designs, ps.current)
     ps.confirm_delete = nil
-    ps.current = math.max(1, ps.current - 1)
+    local gone = ps.current
+    -- (not while another player is on that planet, in the start area editor or test playing it)
+    for index, other in pairs(storage.designer.players) do
+      if index ~= player.index and other.current == gone and (other.editing or other.testing) then
+        player.print({"planet-workshop-designer.delete-in-use"})
+        gui.build(player)
+        return
+      end
+    end
+    table.remove(storage.designer.designs, gone)
+    ps.current = math.max(1, gone - 1)
     refresh_now(player)
+    -- the planets after it moved up one: every other player stays on the planet they were on
+    for index, other in pairs(storage.designer.players) do
+      if index ~= player.index then
+        local lost = other.current == gone
+        if other.current > gone or (lost and gone > 1) then other.current = other.current - 1 end
+        local someone = game.get_player(index)
+        if someone and someone.gui.screen.pw_designer then
+          if lost then refresh_now(someone) else gui.build(someone) end
+        end
+      end
+    end
   else
     ps.confirm_delete = game.tick
     gui.build(player)
@@ -318,8 +338,27 @@ function M.editable(p)
   return state.tidy(p)
 end
 
---- Adds the planets in a code to the designs (a planet with the same id replaces the old one: it's an update).
---- Returns how many were added or updated, and the problems.
+--- True if loading `planet` over the design with the same id would lose changes made here.
+local function would_lose(design, planet)
+  if design._original and not share.changed(design) then return false end -- (as it came: nothing of the player's)
+  -- (through a code and back, so both are in the same shape and numbers are rounded the same way)
+  local found = codes.read_all(codes.encode({share.for_code(design)}))
+  local as_code = found[1] and M.editable(spec.normalize(found[1].planet, {}))
+  return not (as_code and share.same_planet(as_code, planet))
+end
+
+--- Keeps a changed design beside the planet that takes its place: a copy with its own id (someone else's planet
+--- becomes the player's remix, as when it's shared).
+local function keep_changed(design, player)
+  if share.foreign(design, player) then share.make_remix(design, player) else design.id = state.new_id(player) end
+  design._original = nil
+  design.name = (design.name or "Planet") .. " (changed)"
+  table.insert(storage.designer.designs, design)
+  player.print({"planet-workshop-designer.kept-changed", design.name})
+end
+
+--- Adds the planets in a code to the designs (a planet with the same id replaces the old one: it's an update; if
+--- the old one had changes, it's kept as a copy). Returns how many were added or updated, and the problems.
 function M.import(player, text)
   local found, problems = codes.read_all(text)
   local designs, count = storage.designer.designs, 0
@@ -336,6 +375,8 @@ function M.import(player, text)
           designs[i] = planet
           replaced = true
           state.player(player.index).current = i
+          if would_lose(d, planet) then keep_changed(d, player) end
+          break
         end
       end
       if not replaced then
@@ -655,6 +696,11 @@ M.remote = {
   -- runs a GUI handler on a real element, as if the player had used it
   designer_event = function(handler, event) M[handler](event) end,
   designer_player = function(player_index) return storage.designer and storage.designer.players[player_index] end,
+  -- another player's view ({current = n, ...}): tests have only one real player
+  designer_set_player = function(player_index, values)
+    local ps = state.player(player_index)
+    for k, v in pairs(values) do ps[k] = v end
+  end,
   designer_checks = function(player_index)
     local player = game.get_player(player_index)
     local design, ps = state.current(player)

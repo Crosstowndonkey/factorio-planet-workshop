@@ -1,4 +1,15 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.1.2
+Date: 2026-12-23
+  Bugfixes:
+    - Pressing Examples again, or importing a code for a planet you already had, threw away the changes you had made to
+      that planet. Your version is now kept beside it, named "(changed)".
+    - Deleting a planet in multiplayer moved the other players to a different planet. Everyone now stays on their own
+      planet, and a planet someone is test playing, or editing the start area of, can't be deleted.
+    - If a planet's surface was deleted and made again, it came back without its hand-made start area and without the
+      check for starting resources.
+    - Long names that aren't in plain English letters could be cut in the middle of a letter, leaving a broken character.
+---------------------------------------------------------------------------------------------------
 Version: 1.1.1
 Date: 2026-12-07
   Bugfixes:
