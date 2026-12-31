@@ -1,4 +1,20 @@
 ---------------------------------------------------------------------------------------------------
+Version: 1.2.0
+Date: 2026-12-31
+  Features:
+    - Surprise me: a button in the designer that makes a random planet to start from, with its own ore, science pack and
+      research. Every one passes the designer's own checks. New still makes a blank planet.
+    - Count enemies: a button in the Enemies section that says how many nests a planet really has near the landing spot.
+      Some mods' enemies only nest on cold, warm, dry or wet land, so a planet can end up with none; the checks now say so.
+    - Demolishers: with a mod that adds territory enemies (Behemoth Enemies and others), choose which ones live on the
+      planet.
+    - Enemy Race Manager: "Let ERM's AI run here" (on unless you untick it) decides whether its attacks happen on the
+      planet.
+    - Big Monsters: tick "Big Monsters events" to have its random events on the planet too.
+  Bugfixes:
+    - Deleting one of a planet's own ores and adding another could give the new one the old one's place in recipes and
+      research. A new ore, recipe or technology now never takes a deleted one's place.
+---------------------------------------------------------------------------------------------------
 Version: 1.1.2
 Date: 2026-12-23
   Bugfixes:

@@ -10,6 +10,7 @@ local preview = require("__planet-workshop__.script.designer.preview")
 local gui = require("__planet-workshop__.script.designer.gui")
 local W = require("__planet-workshop__.script.designer.widgets")
 local fluids = require("__planet-workshop__.script.designer.fluids")
+local enemies = require("__planet-workshop__.script.designer.enemies")
 local production = require("__planet-workshop__.script.designer.production")
 local checks = require("__planet-workshop__.script.designer.checks")
 local testplay = require("__planet-workshop__.script.designer.testplay")
@@ -18,6 +19,8 @@ local startarea = require("__planet-workshop__.script.startarea")
 local share = require("__planet-workshop__.script.designer.share")
 local EXAMPLES = require("__planet-workshop__.script.examples")
 local factions = require("__planet-workshop__.lib.factions")
+local count = require("__planet-workshop__.script.designer.count")
+local surprise = require("__planet-workshop__.script.designer.surprise")
 
 local M = {}
 
@@ -59,8 +62,15 @@ function M.start()
 end
 
 local function refresh_now(player)
+  count.clear(player.index)
   preview.refresh(player)
   gui.build(player)
+end
+
+--- Asks for a new preview after a change to the planet's world (what was counted on the old one is forgotten).
+local function schedule(player, delay)
+  preview.schedule(player.index, delay)
+  count.clear(player.index)
 end
 
 --- Applies a change to the current planet. `rebuild`: redraw the window (for anything that changes its layout).
@@ -77,7 +87,7 @@ function M.set(player, path, value, rebuild)
     state.get(design, row)
   if type(entry) == "table" then entry.temperature, entry.min_temperature, entry.max_temperature = nil, nil, nil end
   if path == "start.radius" and design.start then startarea.trim(design.start) end -- (changes outside it go)
-  if state.affects_map(path) then preview.schedule(player.index, rebuild and 1 or 30) end
+  if state.affects_map(path) then schedule(player, rebuild and 1 or 30) end
   if rebuild then gui.build(player) else gui.update_status(player) end
 end
 
@@ -89,6 +99,23 @@ function ACTIONS.new(player, ps)
   table.insert(storage.designer.designs, state.blank(player))
   ps.current = #storage.designer.designs
   refresh_now(player)
+end
+
+--- "Surprise me": a random planet, beside the ones already there.
+function ACTIONS.surprise(player, ps)
+  local design = surprise.make(player)
+  if not design then
+    player.print({"planet-workshop-designer.surprise-none"})
+    return
+  end
+  table.insert(storage.designer.designs, design)
+  ps.current = #storage.designer.designs
+  refresh_now(player)
+end
+
+ACTIONS["count-enemies"] = function(player)
+  if not count.start(player) then player.print({"planet-workshop-designer.count-not-now"}) end
+  gui.build(player)
 end
 
 function ACTIONS.copy(player, ps)
@@ -147,13 +174,38 @@ ACTIONS["add-ground"] = function(player)
       break
     end
   end
-  preview.schedule(player.index, 1)
+  schedule(player, 1)
   gui.build(player)
+end
+
+--- The highest number any text in `value` uses with a prefix: 3 for "ore3" or "@ore:ore3".
+local function highest_key(value, prefix)
+  if type(value) == "string" then
+    return tonumber(value:match("^" .. prefix .. "(%d+)$") or value:match("^@%a+:" .. prefix .. "(%d+)$")) or 0
+  end
+  local high = 0
+  if type(value) == "table" then
+    for k, v in pairs(value) do
+      if k ~= "_original" then high = math.max(high, highest_key(v, prefix)) end
+    end
+  end
+  return high
+end
+
+local KEY_PREFIXES = {"ore", "fluid", "recipe", "tech"}
+
+--- Remembers the keys used so far, before something is deleted.
+local function remember_keys(design)
+  design._keys = design._keys or {}
+  for _, prefix in ipairs(KEY_PREFIXES) do
+    design._keys[prefix] = math.max(design._keys[prefix] or 0, highest_key(design, prefix))
+  end
 end
 
 function ACTIONS.remove(player, _, tags)
   local design = state.current(player)
   local list = state.get(design, tags.path)
+  remember_keys(design)
   if tags.path == "ores" and list and list[tags.index] then -- an ore stops generating with it
     local ref = "@ore:" .. list[tags.index].key
     for i = #design.resources, 1, -1 do
@@ -161,7 +213,7 @@ function ACTIONS.remove(player, _, tags)
     end
   end
   if list and list[tags.index] then table.remove(list, tags.index) end
-  preview.schedule(player.index, 1)
+  schedule(player, 1)
   gui.build(player)
 end
 
@@ -209,36 +261,36 @@ function ACTIONS.add(player, _, tags)
     state.set(design, tags.path, list)
   end
   table.insert(list, util.table.deepcopy(tags.template))
-  if state.affects_map(tags.path) then preview.schedule(player.index, 1) end
+  if state.affects_map(tags.path) then schedule(player, 1) end
   gui.build(player)
 end
 
---- A key not used yet in a list ("ore1", "ore2"...).
-local function new_key(list, prefix)
-  local used = {}
-  for _, entry in ipairs(list or {}) do used[entry.key] = true end
-  local i = 1
-  while used[prefix .. i] do i = i + 1 end
-  return prefix .. i
+--- A new key ("ore1", "ore2"...) for one of the planet's own things. Never one that was used before, even by a thing
+--- that's been deleted: a recipe that still names the deleted ore must not find the new one in its place.
+local function new_key(design, prefix)
+  design._keys = design._keys or {}
+  local n = math.min(math.max(design._keys[prefix] or 0, highest_key(design, prefix)) + 1, 1000000000)
+  design._keys[prefix] = n
+  return prefix .. string.format("%d", n)
 end
 
 ACTIONS["add-ore"] = function(player, _, tags)
   local design = state.current(player)
   design.ores = design.ores or {}
   local fluid = tags.kind == "fluid"
-  local key = new_key(design.ores, fluid and "fluid" or "ore")
+  local key = new_key(design, fluid and "fluid" or "ore")
   table.insert(design.ores, {key = key, kind = tags.kind, name = fluid and "New fluid" or "New ore",
     base = fluid and "crude-oil" or "iron-ore", tint = {r = 0.75, g = 0.55, b = 1}, mining_time = 1, stack_size = 50})
   -- it generates on the planet straight away (it can be tuned or removed under Resources)
   table.insert(design.resources, {resource = "@ore:" .. key, frequency = 1, size = 1, richness = 1})
-  preview.schedule(player.index, 1)
+  schedule(player, 1)
   gui.build(player)
 end
 
 ACTIONS["add-recipe"] = function(player)
   local design = state.current(player)
   design.recipes = design.recipes or {}
-  table.insert(design.recipes, {key = new_key(design.recipes, "recipe"), name = "New recipe",
+  table.insert(design.recipes, {key = new_key(design, "recipe"), name = "New recipe",
     ingredients = {{name = "iron-plate", amount = 1}}, results = {{name = "iron-gear-wheel", amount = 1}},
     category = "crafting", time = 1, only_here = false, enabled = false})
   gui.build(player)
@@ -247,7 +299,7 @@ end
 ACTIONS["add-technology"] = function(player)
   local design = state.current(player)
   design.technologies = design.technologies or {}
-  table.insert(design.technologies, {key = new_key(design.technologies, "tech"), name = "New research",
+  table.insert(design.technologies, {key = new_key(design, "tech"), name = "New research",
     prerequisites = {"@discovery"}, count = 500, time = 30,
     ingredients = {{name = design.science and "@pack" or "automation-science-pack", amount = 1}},
     infinite = false, effects = {}})
@@ -300,7 +352,7 @@ ACTIONS["resource-preset"] = function(player, _, tags)
       table.insert(design.resources, {resource = name, frequency = 1, size = 1, richness = 1})
     end
   end
-  preview.schedule(player.index, 1)
+  schedule(player, 1)
   gui.build(player)
 end
 ACTIONS["share-picture"] = function(player)
@@ -319,7 +371,7 @@ ACTIONS["start-clear"] = function(player, ps)
   if ps.confirm_clear and game.tick - ps.confirm_clear <= 600 then
     design.start.palette, design.start.tiles, design.start.add, design.start.remove = {}, {}, {}, {}
     ps.confirm_clear = nil
-    preview.schedule(player.index, 1)
+    schedule(player, 1)
   else
     ps.confirm_clear = game.tick
   end
@@ -331,7 +383,7 @@ ACTIONS["import-open"] = function(player) gui.show_import(player) end
 function M.editable(p)
   if not p then return nil end
   p.ore_keys, p.recipe_keys, p.tech_keys = nil, nil, nil
-  p.enemies = {factions = p.enemies.factions} -- (`kind` and `amount` are only for older versions: share.for_code)
+  p.enemies = {factions = p.enemies.factions, erm = p.enemies.erm, big_monsters = p.enemies.big_monsters} -- (`kind` and `amount` are only for older versions: share.for_code)
   for _, res in ipairs(p.resources) do
     if res.starting == "yes" then res.starting = true elseif res.starting == "no" then res.starting = false else res.starting = nil end
   end
@@ -506,7 +558,7 @@ function M.on_gui_selection_state_changed(event)
     local design = state.current(player)
     if id and #design.enemies.factions < factions.MAX then
       table.insert(design.enemies.factions, {id = id, amount = 1})
-      preview.schedule(player.index, 1)
+      schedule(player, 1)
     end
     gui.build(player)
   elseif tags.pw == "test-pick" then
@@ -529,6 +581,16 @@ function M.on_gui_checked_state_changed(event)
     else
       M.set(player, tags.path, el.state, true)
     end
+  elseif tags.pw == "erm" then -- (on unless switched off, so only "off" is kept)
+    if el.state then design.enemies.erm = nil else design.enemies.erm = false end
+    gui.build(player)
+  elseif tags.pw == "big-monsters" then
+    design.enemies.big_monsters = el.state or nil
+    gui.build(player)
+  elseif tags.pw == "territory-unit" then
+    enemies.set_unit(design.enemies.factions[tags.index], tags.unit, el.state)
+    schedule(player, 1)
+    gui.build(player)
   elseif tags.pw == "science-on" then
     if el.state then
       design.science = {name = (design.name or "Planet") .. " science pack", tint = {r = 0.75, g = 0.55, b = 1},
@@ -550,7 +612,7 @@ function M.on_gui_checked_state_changed(event)
       ps.start_off[design.id] = design.start
       design.start = nil
     end
-    preview.schedule(player.index, 1)
+    schedule(player, 1)
     gui.build(player)
   elseif tags.pw == "share-pick" then
     local ps = state.player(player.index)
@@ -585,7 +647,7 @@ function M.on_gui_elem_changed(event)
       if res.resource == value then return gui.build(player) end
     end
     table.insert(design.resources, {resource = value, frequency = 1, size = 1, richness = 1})
-    preview.schedule(player.index, 1)
+    schedule(player, 1)
     gui.build(player)
   end
 end
@@ -620,6 +682,13 @@ function M.on_tick()
     if player and player.valid and not busy(index) then
       preview.refresh(player)
       if player.gui.screen[gui.ROOT] and not gui.has_camera(player) then gui.build(player) else gui.update_status(player) end
+    end
+  end
+  for _, index in ipairs(count.on_tick()) do -- "Count enemies" finished
+    local player = game.get_player(index)
+    if player and player.valid and not busy(index) and player.gui.screen[gui.ROOT] then
+      local section = state.player(index).section
+      if section == "enemies" or section == "checks" then gui.build(player) else gui.update_status(player) end
     end
   end
   testplay.on_tick()

@@ -10,6 +10,7 @@ local preview = require("__planet-workshop__.script.designer.preview")
 local fluids = require("__planet-workshop__.script.designer.fluids")
 local enemies = require("__planet-workshop__.script.designer.enemies")
 local factions = require("__planet-workshop__.lib.factions")
+local count = require("__planet-workshop__.script.designer.count")
 local compat = require("__planet-workshop__.lib.compat")
 
 local M = {}
@@ -234,6 +235,13 @@ function M.run(design, ps)
     local theirs, here = prototypes.airborne_pollutant[u.pollutant], made.pollutant and prototypes.airborne_pollutant[made.pollutant]
     add("warning", "enemies", L("pollution-mismatch", info and info.name or u.id, theirs and theirs.localised_name or u.pollutant,
       here and here.localised_name or "?"))
+  end
+  -- "Count enemies" found none of a kind
+  for id, n in pairs(count.result(design, ps) or {}) do
+    if (n.nests or 0) + (n.others or 0) + (n.territories or 0) == 0 then
+      local info = enemies.describe(id)
+      add("warning", "enemies", L("none-found", info and info.name or id))
+    end
   end
   -- other mods' own scripts that don't run here
   for _, c in ipairs(compat.NOTES) do

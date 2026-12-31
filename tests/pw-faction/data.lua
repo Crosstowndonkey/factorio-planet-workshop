@@ -36,6 +36,17 @@ local armoured = copy("unit-spawner", "biter-spawner", "pw-fake-armoured-nest",
 local lonely = copy("unit-spawner", "biter-spawner", "pw-fake-lonely-nest",
   {force = "pw-fake-lonely", order = "b[enemy]-z-f", probability_expression = "(distance > 120) * 0.0015", richness_expression = 1})
 
+-- A territory enemy, like Behemoth Enemies' behemoth demolisher (stronger than the game's own), and Enemy Race Manager's
+-- two lists of planets it leaves alone.
+local giant = copy("segmented-unit", "big-demolisher", "pw-fake-giant")
+giant.max_health = data.raw["segmented-unit"]["big-demolisher"].max_health * 10
+giant.localised_name = "Fake giant"
+data:extend{
+  giant,
+  {type = "mod-data", name = "ERM_surface_exclusions", data = {}},
+  {type = "mod-data", name = "ERM_interplanetary_attack_exclusions", data = {}},
+}
+
 data:extend{
   {type = "autoplace-control", name = CONTROL, category = "enemy", richness = true, order = "z-pw-fake"},
   nest, scripted, worm, core, armoured, lonely,

@@ -16,6 +16,7 @@ local W = require("__planet-workshop__.script.designer.widgets")
 local production = require("__planet-workshop__.script.designer.production")
 local enemies = require("__planet-workshop__.script.designer.enemies")
 local factions = require("__planet-workshop__.lib.factions")
+local count = require("__planet-workshop__.script.designer.count")
 
 local M = {}
 
@@ -200,7 +201,70 @@ local function tab_resources(c, d)
   preset_row(c, L("resource-preset"), "resource-preset")
 end
 
-local function tab_enemies(c, d)
+--- Which territory enemies: a tick for each kind in this game (only when a mod adds some).
+local function territory_units(box, entry, index)
+  local all = enemies.units()
+  local chosen, known, n = {}, {}, 0
+  for _, name in ipairs(entry.units or factions.DEFAULT_UNITS) do chosen[name] = true end
+  for _, u in ipairs(all) do known[u.unit] = true end
+  for name in pairs(chosen) do if known[name] then n = n + 1 end end
+  if #all <= #factions.DEFAULT_UNITS and not entry.units then return end
+  hint(box, L("territory-hint", factions.MAX_UNITS))
+  local grid = box.add{type = "table", column_count = 2}
+  grid.style.horizontal_spacing = 16
+  for _, u in ipairs(all) do
+    local on = chosen[u.unit] == true
+    local tick = grid.add{type = "checkbox", state = on, enabled = on and n > 1 or not on and n < factions.MAX_UNITS,
+      caption = {"", "[entity=" .. u.unit .. "] ", u.name}, tooltip = u.mod and L("enemies-from", enemies.mod_title(u.mod)) or nil,
+      tags = {pw = "territory-unit", unit = u.unit, index = index}}
+    tick.style.minimal_width = 220
+  end
+  for name in pairs(chosen) do
+    if not known[name] then grid.add{type = "label", caption = L("not-in-game", name)}.style.font_color = {1, 0.5, 0.4} end
+  end
+end
+
+--- "Count enemies" and what it found.
+local function count_block(c, d, ps)
+  heading(c, L("count-title"))
+  local running = ps.count and ps.count.running and ps.count.design == d.id
+  c.add{type = "button", caption = running and L("count-running") or L("count"), tooltip = L("count-tooltip", count.TILES),
+    enabled = not running, tags = {pw = "count-enemies"}}
+  local found = count.result(d, ps)
+  if not found then return end
+  hint(c, L("count-within", count.TILES))
+  for _, entry in ipairs(d.enemies.factions) do
+    local n, info = found[entry.id], enemies.describe(entry.id)
+    if n and info then
+      local line
+      if n.territories then
+        line = L("count-territories", info.name, n.territories)
+      elseif n.nests + n.others == 0 then
+        line = L("count-none", info.name)
+      else
+        line = L("count-line", info.name, n.nests, n.others)
+      end
+      c.add{type = "label", caption = line}
+    end
+  end
+end
+
+--- Switches for enemy mods that act by script (shown with the mod, or when the planet's code has it switched).
+local function mod_switches(c, d)
+  local e = d.enemies
+  local erm, monsters = script.active_mods["enemyracemanager"], script.active_mods["Big-Monsters"]
+  if not (erm or monsters or e.erm == false or e.big_monsters) then return end
+  heading(c, L("enemy-mods"))
+  if erm or e.erm == false then
+    c.add{type = "checkbox", caption = L("erm"), tooltip = L("erm-tooltip"), state = e.erm ~= false, tags = {pw = "erm"}}
+  end
+  if monsters or e.big_monsters then
+    c.add{type = "checkbox", caption = L("big-monsters"), tooltip = L("big-monsters-tooltip"), state = e.big_monsters == true,
+      tags = {pw = "big-monsters"}}
+  end
+end
+
+local function tab_enemies(c, d, ps)
   local list = d.enemies.factions
   hint(c, L("enemies-hint"))
   if #list == 0 then hint(c, L("enemies-hint-none")) end
@@ -219,6 +283,7 @@ local function tab_enemies(c, d)
     amount_slider(box, L("amount"), "enemies.factions." .. i .. ".amount", entry.amount or 1)
     local kind = factions.kind_of(entry.id)
     if kind then hint(box, L("enemies-hint-" .. kind)) end
+    if entry.id == factions.DEMOLISHERS then territory_units(box, entry, i) end
     if info and #info.extra_mods > 0 then
       local mods = {""}
       for j, mod in ipairs(info.extra_mods) do
@@ -245,6 +310,8 @@ local function tab_enemies(c, d)
   else
     hint(c, L("enemies-max", factions.MAX))
   end
+  if #list > 0 then count_block(c, d, ps) end
+  mod_switches(c, d)
 end
 
 local function tab_start(c, d, ps)
@@ -438,6 +505,7 @@ function M.build(player)
   for i, d in ipairs(storage.designer.designs) do names[i] = d.name ~= "" and d.name or "?" end
   tools.add{type = "drop-down", name = "pw_designs", items = names, selected_index = ps.current, tags = {pw = "select-design"}}.style.width = 220
   tools.add{type = "button", caption = L("new"), tooltip = L("new-tooltip"), tags = {pw = "new"}}
+  tools.add{type = "button", caption = L("surprise"), tooltip = L("surprise-tooltip"), tags = {pw = "surprise"}}
   tools.add{type = "button", caption = L("copy"), tooltip = L("copy-tooltip"), tags = {pw = "copy"}}
   tools.add{type = "button", caption = ps.confirm_delete and L("delete-confirm") or L("delete"), tags = {pw = "delete"},
     style = ps.confirm_delete and "red_button" or "button"}

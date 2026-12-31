@@ -108,6 +108,7 @@ end
 
 --- Paths whose change alters the generated world (others, like gravity or the route, don't need a new preview).
 function M.affects_map(path)
+  if path == "enemies.erm" or path == "enemies.big_monsters" then return false end
   return path:find("^terrain") or path:find("^resources") or path:find("^enemies") or path:find("^look") or
     path:find("^ores") or path:find("^start")
 end

@@ -265,7 +265,19 @@ function M.normalize(raw, problems)
       elseif not seen[id] then
         seen[id] = true
         if #chosen < factions.MAX then
-          chosen[#chosen + 1] = {id = id, amount = number(f.amount, 1 / 6, 6, 1)}
+          local entry = {id = id, amount = number(f.amount, 1 / 6, 6, 1)}
+          -- demolishers: which territory enemies (missing: the game's own three). Versions before 1.2 ignore it.
+          if id == factions.DEMOLISHERS and type(f.units) == "table" then
+            local units, have = {}, {}
+            for _, name in ipairs(list(f.units)) do
+              if ref(name) and name:sub(1, 1) ~= "@" and not have[name] and #units < factions.MAX_UNITS then
+                have[name] = true
+                units[#units + 1] = name
+              end
+            end
+            if #units > 0 and not factions.same_list(units, factions.DEFAULT_UNITS) then entry.units = units end
+          end
+          chosen[#chosen + 1] = entry
         else
           extra = true
         end
@@ -276,7 +288,9 @@ function M.normalize(raw, problems)
     local kind = catalog.ENEMIES[enemies.kind] and enemies.kind or "none"
     if kind ~= "none" then chosen[1] = {id = factions.KIND_IDS[kind], amount = number(enemies.amount, 1 / 6, 6, 1)} end
   end
-  p.enemies = {factions = chosen, kind = factions.closest_kind(chosen), amount = chosen[1] and chosen[1].amount or 1}
+  p.enemies = {factions = chosen, kind = factions.closest_kind(chosen), amount = chosen[1] and chosen[1].amount or 1,
+    big_monsters = enemies.big_monsters == true or nil} -- Big Monsters' events happen here too
+  if enemies.erm == false then p.enemies.erm = false end -- Enemy Race Manager's AI leaves this planet alone
 
   -- Ores first: resources and recipes refer to them.
   p.ores, p.ore_keys = {}, {}

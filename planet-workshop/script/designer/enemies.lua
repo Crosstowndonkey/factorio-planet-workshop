@@ -61,6 +61,41 @@ describe = function(id)
   return out
 end
 
+--- Every territory enemy in this game (demolishers and other mods' giants), weakest first: {name = LocalisedString,
+--- unit = entity name, mod = mod name or nil}.
+local units
+function M.units()
+  if units then return units end
+  units = {}
+  for name, proto in pairs(prototypes.get_entity_filtered{{filter = "type", type = "segmented-unit"}}) do
+    local mod = created_by(name)
+    units[#units + 1] = {unit = name, name = proto.localised_name, health = proto.get_max_health(),
+      mod = mod and not BASE_MODS[mod] and mod or nil}
+  end
+  table.sort(units, function(a, b)
+    if a.health ~= b.health then return a.health < b.health end
+    return a.unit < b.unit
+  end)
+  return units
+end
+
+--- Ticks or unticks a territory enemy on the demolishers' entry: weakest first (the first ones live nearest the landing
+--- spot), at least one, up to factions.MAX_UNITS. The game's own three are kept as no list at all.
+function M.set_unit(entry, unit, on)
+  if not entry then return end
+  local chosen = {}
+  for _, name in ipairs(entry.units or factions.DEFAULT_UNITS) do chosen[name] = true end
+  chosen[unit] = on or nil
+  local list = {}
+  for _, u in ipairs(M.units()) do
+    if chosen[u.unit] then list[#list + 1] = u.unit end
+    chosen[u.unit] = nil
+  end
+  for name in pairs(chosen) do list[#list + 1] = name end -- (from a mod this game doesn't have)
+  if #list == 0 or #list > factions.MAX_UNITS then return end
+  entry.units = not factions.same_list(list, factions.DEFAULT_UNITS) and list or nil
+end
+
 --- A mod's title, falling back to its internal name.
 function M.mod_title(mod)
   return {"?", {"mod-name." .. mod}, mod}
@@ -94,6 +129,10 @@ function M.required_mods(list)
   for _, entry in ipairs(list or {}) do
     local d = type(entry) == "table" and M.describe(entry.id)
     if d and d.mod and script.active_mods[d.mod] then found[d.mod] = script.active_mods[d.mod] end
+    for _, unit in ipairs(type(entry) == "table" and entry.units or {}) do
+      local mod = created_by(unit)
+      if mod and not BASE_MODS[mod] and script.active_mods[mod] then found[mod] = script.active_mods[mod] end
+    end
   end
   return found
 end

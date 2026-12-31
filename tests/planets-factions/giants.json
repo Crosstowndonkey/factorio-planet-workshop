@@ -1,0 +1,9 @@
+{
+  "id": "gian0012",
+  "name": "Giants",
+  "author": "Tester",
+  "terrain": {"shape": "continents", "liquid": "none", "ground": [{"tile": "sand-1", "share": 1}]},
+  "enemies": {"factions": [{"id": "demolishers", "amount": 6, "units": ["pw-fake-giant", "no-such-giant"]}],
+    "erm": false, "big_monsters": true},
+  "resources": [{"resource": "iron-ore"}]
+}

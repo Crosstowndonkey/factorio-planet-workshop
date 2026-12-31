@@ -17,6 +17,17 @@ local M = {}
 M.MAX = 4 -- factions per planet
 M.BITERS, M.PENTAPODS, M.DEMOLISHERS = "enemy-base", "gleba_enemy_base", "demolishers"
 
+--- Territory enemies: the game's own, and how many kinds a planet may have (the game's rule for how far out each kind
+--- lives knows five steps, so more would never appear).
+M.DEFAULT_UNITS = {"small-demolisher", "medium-demolisher", "big-demolisher"}
+M.MAX_UNITS = 5
+
+function M.same_list(a, b)
+  if #a ~= #b then return false end
+  for i, v in ipairs(a) do if b[i] ~= v then return false end end
+  return true
+end
+
 --- The old single choice ("kind", codes from 1.0.x) and the faction each one is.
 M.KIND_IDS = {biters = M.BITERS, pentapods = M.PENTAPODS, demolishers = M.DEMOLISHERS}
 M.VANILLA = {M.BITERS, M.PENTAPODS, M.DEMOLISHERS}

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Runs the test suites headless in a throwaway folder (never touches ~/.factorio).
-# Usage: tools/run_tests.sh [suite ...]      suites: bridge terrain designer tinymap startarea roundtrip sameworld testplay startplanet homestead share examples fuzz monkey monkeyload saveload existing scenario codec added factions (roundtrip needs designer and startarea) (default: all)
+# Usage: tools/run_tests.sh [suite ...]      suites: keys surprise surpriseload bridge terrain designer tinymap startarea roundtrip sameworld testplay startplanet homestead share examples fuzz monkey monkeyload saveload existing scenario codec added factions (roundtrip needs designer and startarea) (default: all)
 # FACTORIO=/path/to/factorio overrides the game binary. KEEP=1 keeps the throwaway folder (its path is printed).
 # EXTRA_MODS="/path/a_1.0.0.zip /path/b ..." also loads those mods (zips or folders) in every suite - e.g. a player's
 # own mod set, to check Planet Workshop works alongside it. They are linked, never changed.
@@ -8,7 +8,21 @@ set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 FACTORIO="${FACTORIO:-/mnt/GamingSSD/SteamLibrary/steamapps/common/Factorio/bin/x64/factorio}"
 SUITES=("$@")
-[ ${#SUITES[@]} -eq 0 ] && SUITES=(bridge terrain designer tinymap startarea roundtrip sameworld testplay startplanet homestead share examples fuzz monkey monkeyload saveload existing scenario codec added factions)
+# Every suite: groups that don't need each other run at the same time, 4 at once, each in its own throwaway folder.
+if [ ${#SUITES[@]} -eq 0 ] && [ -z "$KEEP" ]; then
+  LOGS="$(mktemp -d)"; trap 'rm -rf "$LOGS"' EXIT
+  GROUPS_=("designer startarea roundtrip" "monkey monkeyload" "surprise surpriseload" "terrain" "bridge tinymap" "sameworld testplay"
+    "startplanet homestead" "share examples keys" "fuzz" "saveload scenario" "existing" "codec added" "factions")
+  WANTED=0; for g in "${GROUPS_[@]}"; do for s in $g; do WANTED=$((WANTED + 1)); done; done
+  WANTED=$((WANTED + 2)) # (existing is three)
+  i=0; for g in "${GROUPS_[@]}"; do i=$((i + 1)); printf '%02d %s\n' $i "$g"; done |
+    xargs -P 4 -I{} bash -c 'set -- {}; n=$1; shift; SECONDS=0; "'"$0"'" "$@" > "'"$LOGS"'/$n.log" 2>&1; echo $? > "'"$LOGS"'/$n.exit"; echo "(took $SECONDS s: $*)" >> "'"$LOGS"'/$n.log"' || true
+  cat "$LOGS"/*.log | grep -v "^=== ALL PASSED\|^=== SOME FAILED"
+  GOOD=$(cat "$LOGS"/*.log | grep -cE "^STA [a-z-]+: [1-9][0-9]* passed, 0 failed")
+  if [ "$GOOD" = "$WANTED" ] && ! grep -qvx 0 "$LOGS"/*.exit; then echo "=== ALL PASSED ($GOOD suites)"; exit 0; fi
+  echo "=== SOME FAILED ($GOOD of $WANTED suites good)"; exit 1
+fi
+[ ${#SUITES[@]} -eq 0 ] && SUITES=(bridge terrain designer tinymap startarea roundtrip sameworld testplay startplanet homestead share examples fuzz monkey monkeyload saveload existing scenario codec added factions keys surprise surpriseload)
 WORK="$(mktemp -d)"
 if [ -n "$KEEP" ]; then echo "(work folder: $WORK)"; else trap 'rm -rf "$WORK"' EXIT; fi
 mkdir -p "$WORK/mods" "$WORK/write"
@@ -88,7 +102,7 @@ PY
     printf '{"name":"pw-test","description":"","tags":[],"max_players":0,"visibility":{"public":false,"lan":false},"require_user_verification":false,"auto_pause":false,"autosave_interval":0,"game_password":""}' > "$WORK/server.json"
     \rm -f "$WORK/mods/mod-settings.dat"
     timeout -s INT 20 "$FACTORIO" -c "$WORK/config.ini" --mod-directory "$WORK/mods" \
-      --start-server-load-scenario planet-workshop/planet-designer --server-settings "$WORK/server.json" --port 34298 \
+      --start-server-load-scenario planet-workshop/planet-designer --server-settings "$WORK/server.json" --port $((34300 + $$ % 1000)) \
       < /dev/null > "$WORK/scenario.log" 2>&1 || true
     if grep -q "Planet Designer started" "$WORK/scenario.log" && ! grep -E "Error|error while" "$WORK/scenario.log" | grep -qv "Got EOF on stdin"; then
       echo "STA scenario: 1 passed, 0 failed"
@@ -136,6 +150,13 @@ PY
     printf 'return "verdant"\n' > "$WORK/mods/pw-codes/start.lua"
     mod_list true
     run --create "$WORK/startplanet.zip" > "$WORK/startplanet-create.log" 2>&1 || { tail -30 "$WORK/startplanet-create.log"; exit 1; }
+  elif [ "$suite" = surpriseload ]; then
+    # the random planets the surprise suite made, loaded as real planets
+    code=$(cat "$WORK"/write/script-output/planet-workshop/Surprise-all.txt 2>/dev/null | head -1)
+    if [ -z "$code" ]; then echo "STA surpriseload: 0 passed, 1 failed (run the surprise suite first)"; FAILED=1; continue; fi
+    printf -- 'return "%s"\n' "$code" > "$WORK/mods/pw-codes/codes.lua"
+    mod_list true
+    run --create "$WORK/surpriseload.zip" > "$WORK/surpriseload-create.log" 2>&1 || { tail -30 "$WORK/surpriseload-create.log"; FAILED=1; continue; }
   elif [ "$suite" = monkeyload ]; then
     # the planets the monkey suite made, loaded as real planets
     code=$(cat "$WORK"/write/script-output/planet-workshop/Monkey-all.txt 2>/dev/null | head -1)
@@ -147,6 +168,7 @@ PY
     # the fake enemy mod (tests/pw-faction) with the test planets and the faction planets
     python3 "$ROOT/tools/make_code.py" --each "$ROOT"/tests/planets/verdant.json "$ROOT"/tests/planets/bloom.json \
       "$ROOT"/tests/planets/cinder.json "$ROOT"/tests/planets-factions/horde.json "$ROOT"/tests/planets-factions/lonely.json \
+      "$ROOT"/tests/planets-factions/giants.json \
       --lua "$WORK/mods/pw-codes/codes.lua" > /dev/null
     mod_list true false true
     run --create "$WORK/factions.zip" > "$WORK/factions-create.log" 2>&1 || { tail -40 "$WORK/factions-create.log"; FAILED=1; continue; }

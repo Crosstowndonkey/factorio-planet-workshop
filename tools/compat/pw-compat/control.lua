@@ -33,6 +33,10 @@ script.on_init(function()
     local tops = {}
     for i = 1, math.min(6, #top) do tops[i] = top[i][1] .. "=" .. top[i][2] end
     local pt = entry.planet and game.planets[entry.planet].prototype.pollutant_type
+    local territory = s.map_gen_settings.territory_settings
+    if territory then P("territory", table.concat(territory.units, ","), #s.get_territories() .. " territories") end
+    local erm = prototypes.mod_data["ERM_surface_exclusions"]
+    if erm then P("erm-excluded", tostring(erm.data[entry.planet] == true)) end
     P("planet", entry.name, "pollutant=" .. tostring(pt and pt.name), "forces:", #parts > 0 and table.concat(parts, ",") or "NONE",
       "top:", table.concat(tops, ","))
   end

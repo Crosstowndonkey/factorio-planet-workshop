@@ -62,7 +62,7 @@ M.ENEMIES = {
   none = {},
   biters = {},
   pentapods = {},
-  demolishers = {territory = {"small-demolisher", "medium-demolisher", "big-demolisher"}},
+  demolishers = {},
 }
 
 -- Colours are compared by hue (chromaticity) plus half-weighted brightness.

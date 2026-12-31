@@ -7,7 +7,7 @@
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 DIR="${PW_COMPAT_DIR:-$HOME/.cache/planet-workshop-compat}"
 FACTORIO="${FACTORIO:-/mnt/GamingSSD/SteamLibrary/steamapps/common/Factorio/bin/x64/factorio}"
-# label | mods (their required mods are added) | the planet's factions (ids, each at 200%)
+# label | mods (their required mods are added) | the planet's factions (ids, each at 200%) | more "enemies" fields (JSON)
 TABLE="
 zombie|ZombieHordeFaction|zombie_base
 armoured|ArmouredBiters|enemy-base
@@ -26,21 +26,25 @@ silbas|silbas-replicators|replicator_nests
 rampant|RampantFixed|enemy-base
 bigmonsters|Big-Monsters|enemy-base
 behemoth|behemoth-enemies|demolishers
+behemoth-only|behemoth-enemies||{"factions":[{"id":"demolishers","amount":6,"units":["behemoth-demolisher"]}]}
+bigmonsters-events|Big-Monsters|enemy-base|{"big_monsters":true}
+erm-off|erm_zerg|enemy_erm_zerg-enemy-base|{"erm":false}
 phoenix|phoenix|enemy-base
 mixed|ZombieHordeFaction Cold_biters erm_zerg|zombie_base,frost_enemy_base,enemy_erm_zerg-enemy-base,enemy-base
 "
 WANT=" $* "
-echo "$TABLE" | while IFS='|' read -r label mods ids; do
+echo "$TABLE" | while IFS='|' read -r label mods ids more; do
   [ -z "$label" ] && continue
   [ "$WANT" != "  " ] && [[ "$WANT" != *" $label "* ]] && continue
   W="$DIR/work-compat-$label"; \rm -rf "$W"; mkdir -p "$W/mods" "$W/write"
   ln -s "$ROOT/planet-workshop" "$W/mods/planet-workshop"
   ln -s "$ROOT/tools/compat/pw-compat" "$W/mods/pw-compat"
   mkdir -p "$W/mods/pw-codes"; \cp -f "$ROOT/tests/pw-codes/"* "$W/mods/pw-codes/"
-  python3 -I - "$ROOT/tests/planets/verdant.json" "$ids" "$W/planet.json" <<'PY'
+  python3 -I - "$ROOT/tests/planets/verdant.json" "$ids" "$W/planet.json" "${more:-{\}}" <<'PY'
 import json, sys
 p = json.load(open(sys.argv[1])); p["id"] = "comp0001"; p["name"] = "Compat"
-p["enemies"] = {"factions": [{"id": i, "amount": 2} for i in sys.argv[2].split(",")]}
+p["enemies"] = {"factions": [{"id": i, "amount": 2} for i in sys.argv[2].split(",") if i]}
+p["enemies"].update(json.loads(sys.argv[4]))
 json.dump(p, open(sys.argv[3], "w"))
 PY
   python3 "$ROOT/tools/make_code.py" "$W/planet.json" --lua "$W/mods/pw-codes/codes.lua" > /dev/null

@@ -10,6 +10,7 @@ local util = require("util")
 local asteroid_util = require("__space-age__.prototypes.planet.asteroid-spawn-definitions")
 local spec = require("__planet-workshop__.lib.spec")
 local mapgen = require("__planet-workshop__.lib.mapgen")
+local compat = require("__planet-workshop__.lib.compat")
 local factions = require("__planet-workshop__.lib.factions")
 local kitdefs = require("__planet-workshop__.prototypes.kit")
 
@@ -739,6 +740,7 @@ function M.finish_all(report)
         report.problems[#report.problems + 1] = {"planet-workshop-problem." .. key, entry.name, ...}
       end, out)
       planet.pollutant_type = out.pollutant
+      if entry.enemies.erm == false then compat.exclude_from_erm(entry.planet) end
       if out.territory then planet.map_gen_settings.territory_settings = out.territory end
       drop_unplaceable(planet, entry.name, report.problems)
     end

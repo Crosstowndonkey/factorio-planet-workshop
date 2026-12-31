@@ -1771,6 +1771,101 @@ local function test_monkey()
   return 1, round
 end
 
+-- keys: the planet's own ores, recipes and technologies never take a deleted one's place
+local function test_keys()
+  local P = game.players[1].index
+  R("start_designer")
+  local function design() return R("designer_designs")[1] end
+  R("designer_do", P, "add-ore", {kind = "solid"})
+  R("designer_do", P, "add-ore", {kind = "solid"})
+  check("two ores, two keys", design().ores[1].key == "ore1" and design().ores[2].key == "ore2")
+  R("designer_do", P, "add-recipe")
+  R("designer_set", P, "recipes.1.ingredients.1.name", "@ore:ore2")
+  R("designer_do", P, "remove", {path = "ores", index = 2})
+  R("designer_do", P, "add-ore", {kind = "solid"})
+  check("a new ore doesn't become the deleted ore a recipe still names", design().ores[2].key == "ore3", design().ores[2].key)
+  check("so the checks say the recipe's ore is gone", has_check(R("designer_checks", P), "missing-ref", "warning"))
+  -- the same after the planet came back from its code (which holds no memory of deleted things)
+  R("designer_set", P, "recipes.1.ingredients.1.name", "@ore:ore7")
+  R("designer_import", P, R("designer_code", P))
+  local d = design()
+  check("importing it back changes nothing", #R("designer_designs") == 1 and d.ores[2].key == "ore3", #R("designer_designs"))
+  R("designer_do", P, "add-ore", {kind = "solid"})
+  check("nor one only a recipe still names", design().ores[3].key == "ore8", design().ores[3].key)
+  R("designer_do", P, "add-ore", {kind = "fluid"})
+  check("fluids count on their own", design().ores[4].key == "fluid1", design().ores[4].key)
+  R("designer_do", P, "add-technology")
+  R("designer_do", P, "add-technology")
+  R("designer_set", P, "technologies.1.prerequisites.1", "@tech:tech2")
+  R("designer_do", P, "remove", {path = "technologies", index = 2})
+  R("designer_do", P, "add-technology")
+  check("technologies too", design().technologies[2].key == "tech3", design().technologies[2].key)
+  R("designer_do", P, "remove", {path = "recipes", index = 1})
+  R("designer_do", P, "add-recipe")
+  check("and recipes", design().recipes[1].key == "recipe2", design().recipes[1].key)
+end
+
+-- surprise: random planets that pass the checks -------------------------------------------------------------------
+
+local function test_surprise()
+  local player = game.players[1]
+  local P = player.index
+  R("start_designer")
+  local before = #R("designer_designs")
+  local button = find(root(player), function(t) return t.pw == "surprise" end)
+  check("a Surprise me button", button ~= nil)
+  R("designer_event", "on_gui_click", {element = button, player_index = P})
+  local list = R("designer_designs")
+  check("it adds a planet beside the others and shows it", #list == before + 1 and R("designer_player", P).current == #list)
+  check("the blank planet is still blank", list[1].name == "New planet" and #list[1].resources == 0)
+  local all, bad, ids, names, liquids, kinds = {}, 0, {}, {}, {}, {}
+  local distinct = 0
+  for i = 1, 60 do
+    if i > 1 then R("designer_do", P, "surprise") end
+    list = R("designer_designs")
+    local d = list[#list]
+    for _, c in ipairs(R("designer_checks", P)) do
+      if c.level ~= "note" then bad = bad + 1; info(d.name .. ": " .. serpent.line(c)) end
+    end
+    if not ids[d.id] then distinct = distinct + 1 end
+    ids[d.id], names[d.name], liquids[d.terrain.liquid] = true, true, true
+    kinds[d.enemies.factions[1] and d.enemies.factions[1].id or "none"] = true
+    all[i] = R("designer_code", P)
+    local problems = {}
+    if not spec.normalize(codes.decode_body(all[i]:sub(5)).planets[1], problems) or #problems > 0 then
+      bad = bad + 1
+      info(d.name .. ": " .. serpent.line(problems))
+    end
+  end
+  local function size(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
+  check("60 random planets: no problems, no warnings", #list == before + 60 and bad == 0, bad)
+  check("every one has its own id", distinct == 60, distinct)
+  check("they differ: names, liquids and enemies", size(names) >= 50 and size(liquids) >= 5 and size(kinds) == 4,
+    size(names) .. " names, " .. size(liquids) .. " liquids, " .. serpent.line(kinds))
+  helpers.write_file("planet-workshop/Surprise-all.txt", table.concat(all, " ") .. "\n", false)
+  R("designer_settle", P)
+  local s = game.surfaces["pw-preview-" .. P]
+  check("the preview shows it, with resources", s.count_entities_filtered{type = "resource"} > 0)
+end
+
+local function test_surpriseload()
+  local r = report()
+  for i = 1, math.min(5, #r.problems) do info(serpent.line(r.problems[i])) end
+  check("all 60 random planets load without a problem", #r.planets == 60 and #r.problems == 0, #r.planets .. ", " .. #r.problems)
+  local failed, empty = 0, 0
+  for _, entry in ipairs(r.planets) do
+    local ok, err = pcall(function()
+      local s = game.planets[entry.planet].create_surface()
+      s.request_to_generate_chunks({0, 0}, 2)
+      s.force_generate_chunk_requests()
+      if s.count_entities_filtered{name = entry.planet .. "-ore-ore1"} == 0 then empty = empty + 1 end
+    end)
+    if not ok then failed = failed + 1; info(entry.name .. ": " .. tostring(err)) end
+  end
+  check("every one generates", failed == 0, failed)
+  check("every one has its own ore near the landing spot", empty == 0, empty)
+end
+
 local function test_monkeyload()
   local r = report()
   info(#r.planets .. " monkey planets loaded, " .. #r.problems .. " problems")
@@ -2214,6 +2309,68 @@ local function test_factions()
   end
   check("a problem for a faction that isn't in this game", missing_line)
 
+  -- Giants: a territory enemy from another mod, ERM kept away, Big Monsters' events on
+  local G = prototypes.space_location["pw-gian0012"]
+  local units = G and G.map_gen_settings.territory_settings and G.map_gen_settings.territory_settings.units or {}
+  check("Giants: only the chosen territory enemy", #units == 1 and units[1] == "pw-fake-giant", serpent.line(units))
+  check("Giants: one this game doesn't have is reported", find_problem("missing", "Giants", "no-such-giant"))
+  for _, name in ipairs{"ERM_surface_exclusions", "ERM_interplanetary_attack_exclusions"} do
+    local excluded = prototypes.mod_data[name].data
+    check(name .. ": Giants and no other planet", excluded["pw-gian0012"] == true and table_size(excluded) == 1, serpent.line(excluded))
+  end
+  storage.bigmonster = {}
+  local gs = planet_surface("gian0012", 14)
+  check("Giants: Big Monsters is told about its surface, not the others", same(storage.bigmonster, {["pw-gian0012"] = true}),
+    serpent.line(storage.bigmonster))
+  local giants = gs.count_entities_filtered{name = "pw-fake-giant"}
+  check("Giants: the giant lives there", #gs.get_territories() > 0 and giants > 0, #gs.get_territories() .. ", " .. giants)
+  R("designer_event", "on_configuration_changed", {})
+
+  -- the designer's switches and the territory picker
+  R("designer_set", P, "enemies.factions", {{id = "demolishers", amount = 1}})
+  R("designer_tab", P, "enemies")
+  local function unit_tick(name) return find(root(player), function(t) return t.pw == "territory-unit" and t.unit == name end) end
+  local function tick(el, on)
+    el.state = on
+    R("designer_event", "on_gui_checked_state_changed", {element = el, player_index = P})
+  end
+  local function entry() local ds = R("designer_designs") return ds[R("designer_player", P).current].enemies.factions[1] end
+  check("the picker offers every territory enemy, the game's three ticked", unit_tick("small-demolisher").state and
+    unit_tick("medium-demolisher").state and unit_tick("big-demolisher").state and not unit_tick("pw-fake-giant").state)
+  tick(unit_tick("pw-fake-giant"), true)
+  check("ticking one adds it, strongest last", same(entry().units, {"small-demolisher", "medium-demolisher", "big-demolisher",
+    "pw-fake-giant"}), serpent.line(entry()))
+  local mods = codes.decode_body(R("designer_code", P):sub(5)).planets[1]
+  check("the code keeps them, and the mod they need", #mods.enemies.factions[1].units == 4 and mods.mods["pw-faction"] ~= nil)
+  tick(unit_tick("pw-fake-giant"), false)
+  check("back to the game's three: nothing kept in the code", entry().units == nil, serpent.line(entry()))
+  tick(unit_tick("small-demolisher"), false)
+  tick(unit_tick("medium-demolisher"), false)
+  check("the last one can't be unticked", not unit_tick("big-demolisher").enabled and #entry().units == 1)
+  check("no switches for mods that aren't here", find(root(player), function(t) return t.pw == "erm" end) == nil)
+  R("designer_set", P, "enemies.erm", false)
+  R("designer_set", P, "enemies.big_monsters", true)
+  local switch = codes.decode_body(R("designer_code", P):sub(5)).planets[1].enemies
+  check("the switches go into the code", switch.erm == false and switch.big_monsters == true, serpent.line(switch))
+  R("designer_import", P, R("designer_code", P))
+  local back2 = R("designer_designs")[R("designer_player", P).current].enemies
+  check("and come back from it", back2.erm == false and back2.big_monsters == true, serpent.line(back2))
+  tick(find(root(player), function(t) return t.pw == "erm" end), true)
+  tick(find(root(player), function(t) return t.pw == "big-monsters" end), false)
+  back2 = R("designer_designs")[R("designer_player", P).current].enemies
+  check("switched back: nothing kept", back2.erm == nil and back2.big_monsters == nil, serpent.line(back2))
+
+  -- Count enemies (without demolishers at first: they crush nests as they roam)
+  local function count_button() return find(root(player), function(t) return t.pw == "count-enemies" end) end
+  R("designer_set", P, "enemies.factions", {{id = "pw-fake-enemy-base", amount = 6}, {id = "gleba_enemy_base", amount = 1}})
+  R("designer_set", P, "terrain.shape", "continents")
+  R("designer_event", "on_gui_click", {element = count_button(), player_index = P})
+  check("counting: the button waits", R("designer_player", P).count.running == true and not count_button().enabled)
+  local cs = game.surfaces["pw-count-" .. P]
+  cs.force_generate_chunk_requests()
+  local expect = cs.count_entities_filtered{name = "pw-fake-nest", area = {{-448, -448}, {448, 448}}}
+
+  local function after_count()
   -- the preview and test play with the fake faction
   R("designer_set", P, "enemies.factions", {{id = "pw-fake-enemy-base", amount = 6}})
   R("designer_set", P, "terrain.shape", "continents")
@@ -2243,7 +2400,41 @@ local function test_factions()
       check("start area: a biter nest on the enemy force", vanilla and vanilla.force.name == "enemy")
     end
   end
+  end
+  return 40, function()
+    local c = R("designer_player", P).count
+    check("counted: the nests that are really there", c and c.counts and expect > 0 and c.counts["pw-fake-enemy-base"].nests == expect,
+      serpent.line(c) .. " expected " .. expect)
+    check("the hidden copy is gone", game.surfaces["pw-count-" .. P] == nil)
+    check("none of a kind: the checks say so", c and c.counts and c.counts["gleba_enemy_base"].nests == 0 and
+      has_check(R("designer_checks", P), "none-found", "warning"))
+    R("designer_set", P, "terrain.liquid_amount", 2)
+    check("a change to the land forgets the count", R("designer_player", P).count == nil and
+      not has_check(R("designer_checks", P), "none-found"))
+    R("designer_set", P, "enemies.factions", {{id = "demolishers", amount = 6}})
+    R("designer_event", "on_gui_click", {element = count_button(), player_index = P})
+    game.surfaces["pw-count-" .. P].force_generate_chunk_requests()
+    return 40, function()
+      c = R("designer_player", P).count
+      check("counted: territories", c and c.counts and c.counts["demolishers"].territories > 0, serpent.line(c))
+      return 5, function()
+        R("designer_event", "on_gui_click", {element = count_button(), player_index = P})
+        check("counting again", R("designer_player", P).count.running == true)
+        R("designer_do", P, "new")
+        check("another planet: the count stops", R("designer_player", P).count == nil)
+        R("designer_do", P, "delete")
+        R("designer_do", P, "delete")
+        return after_count()
+      end
+    end
+  end
 end
+
+-- Big Monsters' interface, as far as Planet Workshop uses it
+remote.add_interface("bigmonster", {
+  add_surface = function(name) if storage.bigmonster then storage.bigmonster[name] = true end end,
+  exclude_surface = function(name) if storage.bigmonster then storage.bigmonster[name] = nil end end,
+})
 
 local SUITES = {
   bridge = function() test_prototypes(); return test_world() end,
@@ -2262,6 +2453,9 @@ local SUITES = {
   fuzz = test_fuzz,
   monkey = test_monkey,
   monkeyload = test_monkeyload,
+  keys = test_keys,
+  surprise = test_surprise,
+  surpriseload = test_surpriseload,
   saveload = test_save2,
   factions = test_factions,
   ["existing-removed"] = test_existing_removed,

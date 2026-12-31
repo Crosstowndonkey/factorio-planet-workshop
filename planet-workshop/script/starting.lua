@@ -8,6 +8,8 @@
 
 local startarea = require("__planet-workshop__.script.startarea")
 
+local compat = require("__planet-workshop__.lib.compat")
+
 local M = {}
 
 M.SEARCH = 200 -- tiles from the landing spot
@@ -140,6 +142,11 @@ end
 
 --- Saves from before 1.1.2 can still hold numbers of surfaces deleted long ago.
 function M.on_configuration_changed()
+  -- (a code may have been changed, or Big Monsters added, since the planet was made)
+  for _, surface in pairs(game.surfaces) do
+    local info = surface.planet and surface.planet.name:sub(1, 3) == "pw-" and planet_info(surface.planet.name)
+    if info then compat.big_monsters(surface.name, info.enemies and info.enemies.big_monsters == true) end
+  end
   for index in pairs(storage.started or {}) do
     if not game.get_surface(index) then storage.started[index] = nil end
   end
@@ -153,6 +160,7 @@ function M.on_surface_created(event)
     if not storage.started[surface.index] then
       storage.started[surface.index] = true
       local info = planet_info(planet.name)
+      if info and info.enemies and info.enemies.big_monsters then compat.big_monsters(surface.name, true) end
       -- a hand-made start area: the planet is always the world it was made on, with its changes on top
       if info and info.start then
         local mgs = surface.map_gen_settings

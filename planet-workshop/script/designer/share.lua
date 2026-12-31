@@ -146,7 +146,8 @@ function M.for_code(design)
   local copy = stripped(design)
   -- enemies: the factions, plus the closest single choice for versions before 1.1 (which read only that)
   local list = copy.enemies and copy.enemies.factions or {}
-  copy.enemies = {factions = list, kind = factions.closest_kind(list), amount = list[1] and list[1].amount or 1}
+  local all = copy.enemies or {}
+  copy.enemies = {factions = list, erm = all.erm, big_monsters = all.big_monsters, kind = factions.closest_kind(list), amount = list[1] and list[1].amount or 1}
   copy.mods = M.required_mods(copy)
   if next(copy.mods) == nil then copy.mods = nil end
   if copy.credits and #copy.credits == 0 then copy.credits = nil end

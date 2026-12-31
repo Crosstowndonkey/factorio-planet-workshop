@@ -231,8 +231,17 @@ function M.enemies(p, L, problem, out)
     local amount = entry.amount
     if entry.id == factions.DEMOLISHERS then
       local units = {}
-      for _, name in ipairs(catalog.ENEMIES.demolishers.territory) do
-        if L.segmented(name) then units[#units + 1] = name end
+      for _, name in ipairs(entry.units or factions.DEFAULT_UNITS) do
+        if L.segmented(name) then
+          units[#units + 1] = name
+        elseif entry.units then
+          problem("missing", name, "enemies")
+        end
+      end
+      if #units == 0 and entry.units then -- (all from a mod that isn't here: the game's own instead)
+        for _, name in ipairs(factions.DEFAULT_UNITS) do
+          if L.segmented(name) then units[#units + 1] = name end
+        end
       end
       if #units > 0 then
         out.territory = {
