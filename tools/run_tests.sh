@@ -8,17 +8,17 @@ set -e
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 FACTORIO="${FACTORIO:-/mnt/GamingSSD/SteamLibrary/steamapps/common/Factorio/bin/x64/factorio}"
 SUITES=("$@")
-# Every suite: groups that don't need each other run at the same time, 4 at once, each in its own throwaway folder.
+# Every suite: groups that don't need each other run at the same time, 5 at once, each in its own throwaway folder.
 if [ ${#SUITES[@]} -eq 0 ] && [ -z "$KEEP" ]; then
   LOGS="$(mktemp -d)"; trap 'rm -rf "$LOGS"' EXIT
-  GROUPS_=("designer startarea roundtrip" "monkey monkeyload" "surprise surpriseload" "terrain" "bridge tinymap" "sameworld testplay"
-    "startplanet homestead" "share examples keys" "fuzz" "saveload scenario" "existing" "codec added" "factions")
+  GROUPS_=("monkey1 monkeyload" "monkey2 monkeyload" "monkey3 monkeyload" "monkey4 monkeyload" "surprise surpriseload" "fuzz" "terrain" "designer startarea roundtrip" "bridge tinymap" "sameworld testplay"
+    "startplanet homestead" "share examples keys" "saveload scenario" "existing" "codec added" "factions")
   WANTED=0; for g in "${GROUPS_[@]}"; do for s in $g; do WANTED=$((WANTED + 1)); done; done
   WANTED=$((WANTED + 2)) # (existing is three)
   i=0; for g in "${GROUPS_[@]}"; do i=$((i + 1)); printf '%02d %s\n' $i "$g"; done |
-    xargs -P 4 -I{} bash -c 'set -- {}; n=$1; shift; SECONDS=0; "'"$0"'" "$@" > "'"$LOGS"'/$n.log" 2>&1; echo $? > "'"$LOGS"'/$n.exit"; echo "(took $SECONDS s: $*)" >> "'"$LOGS"'/$n.log"' || true
+    xargs -P 5 -I{} bash -c 'set -- {}; n=$1; shift; SECONDS=0; "'"$0"'" "$@" > "'"$LOGS"'/$n.log" 2>&1; echo $? > "'"$LOGS"'/$n.exit"; echo "(took $SECONDS s: $*)" >> "'"$LOGS"'/$n.log"' || true
   cat "$LOGS"/*.log | grep -v "^=== ALL PASSED\|^=== SOME FAILED"
-  GOOD=$(cat "$LOGS"/*.log | grep -cE "^STA [a-z-]+: [1-9][0-9]* passed, 0 failed")
+  GOOD=$(cat "$LOGS"/*.log | grep -cE "^STA [a-z0-9-]+: [1-9][0-9]* passed, 0 failed")
   if [ "$GOOD" = "$WANTED" ] && ! grep -qvx 0 "$LOGS"/*.exit; then echo "=== ALL PASSED ($GOOD suites)"; exit 0; fi
   echo "=== SOME FAILED ($GOOD of $WANTED suites good)"; exit 1
 fi

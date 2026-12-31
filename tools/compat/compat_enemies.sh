@@ -8,7 +8,7 @@ ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 DIR="${PW_COMPAT_DIR:-$HOME/.cache/planet-workshop-compat}"
 FACTORIO="${FACTORIO:-/mnt/GamingSSD/SteamLibrary/steamapps/common/Factorio/bin/x64/factorio}"
 # label | mods (their required mods are added) | the planet's factions (ids, each at 200%) | more "enemies" fields (JSON)
-TABLE="
+TABLE='
 zombie|ZombieHordeFaction|zombie_base
 armoured|ArmouredBiters|enemy-base
 fulgoran|Electric_flying_enemies|electric_enemies
@@ -31,7 +31,7 @@ bigmonsters-events|Big-Monsters|enemy-base|{"big_monsters":true}
 erm-off|erm_zerg|enemy_erm_zerg-enemy-base|{"erm":false}
 phoenix|phoenix|enemy-base
 mixed|ZombieHordeFaction Cold_biters erm_zerg|zombie_base,frost_enemy_base,enemy_erm_zerg-enemy-base,enemy-base
-"
+'
 WANT=" $* "
 echo "$TABLE" | while IFS='|' read -r label mods ids more; do
   [ -z "$label" ] && continue

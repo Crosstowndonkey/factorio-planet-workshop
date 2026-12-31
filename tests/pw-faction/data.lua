@@ -47,6 +47,10 @@ data:extend{
   {type = "mod-data", name = "ERM_interplanetary_attack_exclusions", data = {}},
 }
 
+-- (like Frost Biters on a hot planet: it never finds land it likes)
+local picky = copy("unit-spawner", "biter-spawner", "pw-fake-picky-nest",
+  {force = "pw-fake-picky", order = "b[enemy]-z-g", probability_expression = "(distance < 0) * 0.1", richness_expression = 1})
+data:extend{picky}
 data:extend{
   {type = "autoplace-control", name = CONTROL, category = "enemy", richness = true, order = "z-pw-fake"},
   nest, scripted, worm, core, armoured, lonely,

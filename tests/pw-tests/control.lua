@@ -1671,8 +1671,10 @@ local function test_monkey()
   player.admin = true
   R("start_designer")
   R("designer_do", P, "examples")
-  local rng = game.create_random_generator(tonumber(script.test_arg:match("%d+") or "") or 12345)
+  local rng = game.create_random_generator(12345 + 41976 * (tonumber(script.test_arg:match("%d+") or "") or 0))
   local errors, actions, rounds = {}, 0, 0
+  -- "monkey" does it all; "monkey1" to "monkey4" (other seeds) do a quarter each, so they can run side by side
+  local last = script.test_arg == "monkey" and 120 or 30
   local kinds = {}
   local function act()
     local window = root(player)
@@ -1742,10 +1744,10 @@ local function test_monkey()
   local function round()
     rounds = rounds + 1
     for _ = 1, 60 do act() end
-    if rounds < 120 then return 3, round end
+    if rounds < last then return 3, round end
     for k = 1, #errors do info("error: " .. errors[k]) end
     info(actions .. " actions: " .. serpent.line(kinds))
-    check("monkey: thousands of random inputs, no errors", #errors == 0 and actions > 4000, #errors .. " errors in " .. actions)
+    check("monkey: thousands of random inputs, no errors", #errors == 0 and actions > last * 33, #errors .. " errors in " .. actions)
     local ok, err = pcall(R, "designer_do", P, "get-code")
     check("monkey: the planets still make codes", ok, err)
     local ok2, err2 = pcall(R, "designer_checks", P)
@@ -2362,8 +2364,9 @@ local function test_factions()
 
   -- Count enemies (without demolishers at first: they crush nests as they roam)
   local function count_button() return find(root(player), function(t) return t.pw == "count-enemies" end) end
-  R("designer_set", P, "enemies.factions", {{id = "pw-fake-enemy-base", amount = 6}, {id = "gleba_enemy_base", amount = 1}})
+  R("designer_set", P, "enemies.factions", {{id = "pw-fake-enemy-base", amount = 6}, {id = "force:pw-fake-picky", amount = 6}})
   R("designer_set", P, "terrain.shape", "continents")
+  R("designer_set", P, "terrain.liquid", "slime")
   R("designer_event", "on_gui_click", {element = count_button(), player_index = P})
   check("counting: the button waits", R("designer_player", P).count.running == true and not count_button().enabled)
   local cs = game.surfaces["pw-count-" .. P]
@@ -2406,16 +2409,18 @@ local function test_factions()
     check("counted: the nests that are really there", c and c.counts and expect > 0 and c.counts["pw-fake-enemy-base"].nests == expect,
       serpent.line(c) .. " expected " .. expect)
     check("the hidden copy is gone", game.surfaces["pw-count-" .. P] == nil)
-    check("none of a kind: the checks say so", c and c.counts and c.counts["gleba_enemy_base"].nests == 0 and
+    check("none of a kind: the checks say so", c and c.counts and c.counts["force:pw-fake-picky"].nests == 0 and
       has_check(R("designer_checks", P), "none-found", "warning"))
     R("designer_set", P, "terrain.liquid_amount", 2)
     check("a change to the land forgets the count", R("designer_player", P).count == nil and
       not has_check(R("designer_checks", P), "none-found"))
-    R("designer_set", P, "enemies.factions", {{id = "demolishers", amount = 6}})
+    R("designer_set", P, "enemies.factions", {{id = "demolishers", amount = 6}, {id = "gleba_enemy_base", amount = 1}})
+    R("designer_set", P, "terrain.liquid", "none")
     R("designer_event", "on_gui_click", {element = count_button(), player_index = P})
     game.surfaces["pw-count-" .. P].force_generate_chunk_requests()
     return 40, function()
       c = R("designer_player", P).count
+      check("without swamp, pentapods get one warning, not two", not has_check(R("designer_checks", P), "none-found"))
       check("counted: territories", c and c.counts and c.counts["demolishers"].territories > 0, serpent.line(c))
       return 5, function()
         R("designer_event", "on_gui_click", {element = count_button(), player_index = P})
@@ -2545,7 +2550,7 @@ script.on_event(defines.events.on_tick, function(e)
   end
   if storage.started then return end
   storage.started = true
-  local suite = SUITES[script.test_arg]
+  local suite = SUITES[((script.test_arg or ""):gsub("%d+$", ""))] -- (none on the scenario suite's server)
   if not suite then
     print("STA FAIL unknown suite '" .. tostring(script.test_arg) .. "'")
     script.finish_test(false)

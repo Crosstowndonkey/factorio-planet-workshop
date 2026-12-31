@@ -110,6 +110,7 @@ function ACTIONS.surprise(player, ps)
   end
   table.insert(storage.designer.designs, design)
   ps.current = #storage.designer.designs
+  ps.seed = (ps.seed * 48271 + 12345) % 2147483647 -- (another sample world too, or every ore patch is in the same place)
   refresh_now(player)
 end
 

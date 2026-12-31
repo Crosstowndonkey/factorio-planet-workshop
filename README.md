@@ -37,7 +37,7 @@ default, and `tests/planets/brimstone.json` for a full example):
 | `space` | `from` (the planet the route starts at), `length` (km), star-map `distance` / `orientation` / `magnitude`, `asteroids` (a Space Age route's mix) |
 | `physics` | `gravity`, `pressure`, `magnetic_field`, `solar_power`, `day_length` (minutes), `freezing`, `lightning` |
 | `terrain` | `shape` (lakes / big-lakes / island / archipelago / continents), `liquid` (water / lava / oil / ammonia / slime / none) and `liquid_amount`, `ground` (`{tile, share}` list) and `patch_size`, `cliffs` (`style`, `amount`), `plants` and `rocks` (`styles` list, `amount`), `decorations` |
-| `enemies` | `factions`: up to 4 `{id, amount}`; an id is an enemy autoplace control (`enemy-base` = biters, `gleba_enemy_base` = pentapods, a mod's own like `zombie_base`), `force:<name>` for nests without a control, or `demolishers`. Codes also carry `kind` (none / biters / pentapods / demolishers) and `amount`, the closest single choice, which is all that codes from 1.0.x have and all that versions before 1.1 read |
+| `enemies` | `factions`: up to 4 `{id, amount}`; an id is an enemy autoplace control (`enemy-base` = biters, `gleba_enemy_base` = pentapods, a mod's own like `zombie_base`), `force:<name>` for nests without a control, or `demolishers`. Codes also carry `kind` (none / biters / pentapods / demolishers) and `amount`, the closest single choice, which is all that codes from 1.0.x have and all that versions before 1.1 read. The `demolishers` entry may have `units` (which territory enemies, weakest first, up to 5; missing = the game's three). `erm` = false keeps Enemy Race Manager's AI off the planet; `big_monsters` = true lets Big Monsters' events happen on it (both ignored before 1.2) |
 | `ores` | the planet's own ores and fluids: `key`, `kind` (solid / fluid), `name`, `tint`, `base` (vanilla ore or well to look like), `mining_time`, `stack_size` |
 | `resources` | what generates: `resource` (a resource or `@ore:<key>`), `frequency`, `size`, `richness`, `starting` (solids default to a patch near the landing spot) |
 | `science` | its science pack: `name`, `tint`, `base` (pack to look like), `ingredients`, `count`, `time`, `category`, `only_here`, `spoil_minutes` |
@@ -72,7 +72,8 @@ so New game > Scenarios goes straight in without the map generator screen; every
 mod: `script/designer/state.lua` (the designs, in the code format, in `storage.designer`), `gui.lua` (the window
 and the world/planet sections), `production.lua` (ores, science pack, recipes, research), `widgets.lua` (building
 blocks; every input's tags say which field it changes), `preview.lua` (a preview surface per player) and
-`init.lua` (events and actions), `checks.lua` (the Checks list) and `testplay.lua` (test play). A planet's own
+`init.lua` (events and actions), `checks.lua` (the Checks list) `testplay.lua` (test play), `count.lua` (Count enemies) and
+`surprise.lua` (Surprise me). A planet's own
 ores show in the preview as hidden stand-ins of their base look, or as the real ores if the planet is loaded. Each
 finished preview runs the starting-resources safety net, like the real planet's surface. Test play sets the
 planet's surface properties on the preview (`LuaSurface.set_property`) and gives the tester their own force
@@ -124,8 +125,8 @@ choices live in `lib/catalog.lua`.
 
 ## Developing
 
-- `tools/run_tests.sh [bridge terrain designer tinymap startarea roundtrip sameworld testplay startplanet share scenario codec added factions]` runs the headless test suites in a throwaway folder (never
-  `~/.factorio`). `KEEP=1` keeps the folder for reading logs. `EXTRA_MODS="/path/a_1.0.0.zip /path/b ..."` also
+- `tools/run_tests.sh [bridge terrain designer tinymap startarea roundtrip sameworld testplay startplanet homestead share examples keys surprise surpriseload fuzz monkey monkeyload saveload existing scenario codec added factions]` runs the headless test suites in a throwaway folder (never
+  `~/.factorio`). With no names it runs them all, five groups at a time. `KEEP=1` keeps the folder for reading logs. `EXTRA_MODS="/path/a_1.0.0.zip /path/b ..."` also
   loads other mods in every suite (linked, never changed), to check Planet Workshop alongside a player's mod set -
   1.0.3 was checked with Muluna, PlanetsLib, Alien Biomes graphics, Visible Planets and Cargo Cannon.
   - **bridge**: the test planets (including Frostbite, which is full of mistakes) plus a broken code and a
@@ -151,8 +152,11 @@ choices live in `lib/catalog.lua`.
     fields, a ring road): everything there, and the player, crash site and respawns on dry land.
   - **fuzz**: 60 random planets, half broken in every way (`tools/fuzz_planets.py`; `FUZZ_SEED`, `FUZZ_COUNT`):
     the game starts, every surface generates, every designer section of every planet opens, very long texts.
-  - **monkey**: 7,200 random clicks, picks, slides, ticks and typing in the designer; **monkeyload** then loads
-    every planet it made as real planets.
+  - **monkey**: 7,200 random clicks, picks, slides, ticks and typing in the designer (a full run splits them over
+    **monkey1** to **monkey4**); **monkeyload** then loads every planet it made as real planets.
+  - **surprise**: 60 planets from "Surprise me": no problems, no warnings, all different; **surpriseload** then loads
+    them all as real planets.
+  - **keys**: a new own ore, recipe or technology never takes a deleted one's place in what still names it.
   - **saveload**: `tests/fixtures/designer-0.9.0-test-play.zip` (made in a real game, as tests can't save) loads
     mid test play and carries on.
   - **existing**: a save with Brimstone in use loaded with its code removed, changed, and with a starting planet
@@ -171,7 +175,8 @@ choices live in `lib/catalog.lua`.
     control; it takes the autoplace away from the behemoth worm, a tree and a decoration after Planet Workshop built
     its planets): the factions found, planets with several factions and a missing one, each faction on its own
     force, nothing without an autoplace listed, and the designer's Enemies list, codes old and new, checks, preview,
-    test play and start areas.
+    test play and start areas. Also territory enemies from a mod, the ERM and Big Monsters switches (with stand-ins
+    for both mods), and Count enemies.
 - `tools/compat/compat_enemies.sh [label ...]` loads Planet Workshop with each real enemy mod from the portal (Zombie
   Horde, ERM, Bob's, 5Dim...) and a planet using its faction, and prints whether the game loads and what generates.
   It needs the mods downloaded first (`tools/compat/README.md`); run it before each release.

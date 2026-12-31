@@ -210,43 +210,30 @@ local function territory_units(box, entry, index)
   for name in pairs(chosen) do if known[name] then n = n + 1 end end
   if #all <= #factions.DEFAULT_UNITS and not entry.units then return end
   hint(box, L("territory-hint", factions.MAX_UNITS))
-  local grid = box.add{type = "table", column_count = 2}
-  grid.style.horizontal_spacing = 16
+  local grid = box.add{type = "flow", direction = "vertical"}
   for _, u in ipairs(all) do
     local on = chosen[u.unit] == true
-    local tick = grid.add{type = "checkbox", state = on, enabled = on and n > 1 or not on and n < factions.MAX_UNITS,
-      caption = {"", "[entity=" .. u.unit .. "] ", u.name}, tooltip = u.mod and L("enemies-from", enemies.mod_title(u.mod)) or nil,
+    grid.add{type = "checkbox", state = on, enabled = on and n > 1 or not on and n < factions.MAX_UNITS,
+      caption = {"", "[entity=" .. u.unit .. "] ", u.name,
+        u.mod and {"", " [color=0.7,0.7,0.7](", enemies.mod_title(u.mod), ")[/color]"} or ""},
       tags = {pw = "territory-unit", unit = u.unit, index = index}}
-    tick.style.minimal_width = 220
   end
   for name in pairs(chosen) do
     if not known[name] then grid.add{type = "label", caption = L("not-in-game", name)}.style.font_color = {1, 0.5, 0.4} end
   end
 end
 
---- "Count enemies" and what it found.
-local function count_block(c, d, ps)
-  heading(c, L("count-title"))
-  local running = ps.count and ps.count.running and ps.count.design == d.id
-  c.add{type = "button", caption = running and L("count-running") or L("count"), tooltip = L("count-tooltip", count.TILES),
-    enabled = not running, tags = {pw = "count-enemies"}}
-  local found = count.result(d, ps)
-  if not found then return end
-  hint(c, L("count-within", count.TILES))
-  for _, entry in ipairs(d.enemies.factions) do
-    local n, info = found[entry.id], enemies.describe(entry.id)
-    if n and info then
-      local line
-      if n.territories then
-        line = L("count-territories", info.name, n.territories)
-      elseif n.nests + n.others == 0 then
-        line = L("count-none", info.name)
-      else
-        line = L("count-line", info.name, n.nests, n.others)
-      end
-      c.add{type = "label", caption = line}
-    end
+--- What "Count enemies" found of one kind (nothing before it's been pressed).
+local function count_line(box, n)
+  if not n then return end
+  local line
+  if n.territories then
+    line = n.territories > 0 and L("count-territories", n.territories)
+  elseif n.nests + n.others > 0 then
+    line = L("count-line", n.nests, n.others)
   end
+  local label = box.add{type = "label", caption = line or L("count-none"), tooltip = L("count-found-tooltip", count.TILES)}
+  label.style.font_color = line and {0.6, 0.8, 0.6} or {1, 0.7, 0.4}
 end
 
 --- Switches for enemy mods that act by script (shown with the mod, or when the planet's code has it switched).
@@ -267,7 +254,14 @@ end
 local function tab_enemies(c, d, ps)
   local list = d.enemies.factions
   hint(c, L("enemies-hint"))
-  if #list == 0 then hint(c, L("enemies-hint-none")) end
+  if #list == 0 then
+    hint(c, L("enemies-hint-none"))
+  else -- (at the top, so it and the answers stay in view when the window is rebuilt)
+    local running = ps.count and ps.count.running and ps.count.design == d.id
+    c.add{type = "button", caption = running and L("count-running") or L("count"), tooltip = L("count-tooltip", count.TILES),
+      enabled = not running, tags = {pw = "count-enemies"}}
+  end
+  local counts = count.result(d, ps) or {}
   for i, entry in ipairs(list) do
     local info = enemies.describe(entry.id)
     local box = W.box(c)
@@ -281,6 +275,7 @@ local function tab_enemies(c, d, ps)
     gap.style.horizontally_stretchable = true
     W.remove_button(top, "enemies.factions", i)
     amount_slider(box, L("amount"), "enemies.factions." .. i .. ".amount", entry.amount or 1)
+    count_line(box, counts[entry.id])
     local kind = factions.kind_of(entry.id)
     if kind then hint(box, L("enemies-hint-" .. kind)) end
     if entry.id == factions.DEMOLISHERS then territory_units(box, entry, i) end
@@ -310,7 +305,6 @@ local function tab_enemies(c, d, ps)
   else
     hint(c, L("enemies-max", factions.MAX))
   end
-  if #list > 0 then count_block(c, d, ps) end
   mod_switches(c, d)
 end
 

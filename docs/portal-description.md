@@ -8,6 +8,7 @@ Start **New game > Scenarios > Planet Designer (Planet Workshop)**. A short "How
 - **Start area:** shape the land around the landing spot in Factorio's own **map editor**. Paint ground and water; place ores, trees, rocks, cliffs and nests. The planet is then the same world every game, with your changes on top.
 - **Checks:** what could make the planet unplayable (no air for a rocket silo, an ore that never generates, pentapods without swamp, research that needs itself...), each with a button to the section that fixes it.
 - **Test play:** land on your planet as a character with a starter kit, its own gravity, pressure, solar power and day and night, and awake enemies. Then come back to the designer.
+- **Surprise me:** makes a random planet to start from, with its own ore, science pack and research. Every one passes the checks.
 - **Examples:** three example planets to play, look at or remix: Emberfall (volcanic), Mirewood (a starting planet) and Rimeholm (frozen).
 
 ## Play your planets
@@ -27,7 +28,9 @@ Start **New game > Scenarios > Planet Designer (Planet Workshop)**. A short "How
 Any enemy mod whose nests are placed by map generation shows up in the designer's Enemies list. Checked with:
 - **Their own enemies:** Zombie Horde - Faction, Frost Biters, Explosive Biters, Fulgoran enemies (Electric_flying_enemies), Enemy Race Manager's Zerg, Protoss and Red Army, Silba's Replicators.
 - **Added to the biters:** Armoured Biters, Toxic Biters, Arachnids, 5Dim's New Enemies, Big Monsters' worms, ERM's own biters, Rampant (its AI runs on your planets too).
-- **New units:** Phoenix, Behemoth Enemies (its behemoth demolisher joins planets with demolishers), Bob's Enemies (vanilla nests with Bob's units: its own nest types only appear on Nauvis).
+- **New units:** Phoenix, Behemoth Enemies (tick its behemoth demolisher under Demolishers), Bob's Enemies (vanilla nests with Bob's units: its own nest types only appear on Nauvis).
+- **Count enemies** (in the Enemies section) says how many nests your planet really has near the landing spot: some enemies only nest on cold, warm, dry or wet land.
+- **Switches:** "Let ERM's AI run here" (on by default) and "Big Monsters events" (off by default), for each planet.
 - Fulgoran enemies' vault guardian only appears on Fulgora itself. Enemies a planet mod places by itself (like Carna's) can't be added.
 
 ## Good to know

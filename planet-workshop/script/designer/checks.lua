@@ -238,7 +238,8 @@ function M.run(design, ps)
   end
   -- "Count enemies" found none of a kind
   for id, n in pairs(count.result(design, ps) or {}) do
-    if (n.nests or 0) + (n.others or 0) + (n.territories or 0) == 0 then
+    local why_known = id == factions.PENTAPODS and p.terrain.liquid ~= "slime" -- (the warning above)
+    if (n.nests or 0) + (n.others or 0) + (n.territories or 0) == 0 and not why_known then
       local info = enemies.describe(id)
       add("warning", "enemies", L("none-found", info and info.name or id))
     end
