@@ -24,6 +24,8 @@ script.on_event(defines.events.on_tick, function(e)
   elseif t == 700 then R("designer_do", p.index, "test-stop"); log("MP testplay done")
   elseif t == 760 then R("designer_do", p.index, "share-picture"); R("designer_do", p.index, "get-code")
   elseif t == 800 then R("designer_do", p.index, "close", {window = "pw_designer_code"}); select(p, 4)
+  elseif t == 2420 then R("designer_do", p.index, "surprise"); log("MP surprise")
+  elseif t == 2480 then R("designer_do", p.index, "count-enemies"); log("MP count started")
   elseif t > 900 and t < 2400 and t % 3 == 0 then
     storage.rng = storage.rng or game.create_random_generator(99)
     local rng = storage.rng
@@ -43,6 +45,6 @@ script.on_event(defines.events.on_tick, function(e)
     elseif el.type == "slider" then el.slider_value = el.get_slider_minimum() + rng() * (el.get_slider_maximum() - el.get_slider_minimum()); R("designer_event", "on_gui_value_changed", ev)
     elseif el.type == "checkbox" then el.state = not el.state; R("designer_event", "on_gui_checked_state_changed", ev)
     end
-  elseif t == 2500 then log("MPDONE designs=" .. #R("designer_designs") .. " tick=" .. e.tick)
+  elseif t == 3700 then log("MPDONE designs=" .. #R("designer_designs") .. " tick=" .. e.tick)
   end
 end)
